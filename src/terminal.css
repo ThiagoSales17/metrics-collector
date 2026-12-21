@@ -1465,3 +1465,5 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
   .market-toolbar .segmented-filter { width: 100%; justify-content: center; }
   .market-toolbar .segmented-filter button { flex: 1; }
 }
+
+.segmented-filter .filter-count { opacity: 0.65; margin-left: 5px; font-size: 0.56rem; }

@@ -166,7 +166,7 @@ function normalizeItems(items: ShopItemInput[] | undefined) {
     out.push({
       item: String(it.item || slugify(name).toUpperCase().replace(/-/g, "_")).slice(0, 80),
       item_name: name,
-      type: it.type === "buying" ? "buying" : "selling",
+      type: String(it.type || "").trim().toLowerCase() === "buying" || String(it.type || "").trim().toLowerCase() === "buy" ? "buying" : "selling",
       price,
       amount: Number.isFinite(amount) && amount > 0 ? amount : 1,
       stock: Number.isFinite(stock) && stock >= 0 ? stock : 0

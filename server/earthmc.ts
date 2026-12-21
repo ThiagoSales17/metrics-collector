@@ -86,6 +86,11 @@ export async function validatePlayer(name: string, apiKey: string) {
   return first as { name: string; uuid: string; town?: { name?: string }; nation?: { name?: string }; stats?: { balance?: number } };
 }
 
+function normalizeShopItemType(raw: unknown): "buying" | "selling" {
+  const t = String(raw ?? "").trim().toLowerCase();
+  return t === "buying" || t === "buy" ? "buying" : "selling";
+}
+
 function flattenShopListings(input: unknown): any[] {
   const out: any[] = [];
   const walk = (x: any) => {
@@ -94,7 +99,7 @@ function flattenShopListings(input: unknown): any[] {
       return;
     }
     if (!x || typeof x !== "object") return;
-    if (typeof x.item === "string" && x.price != null) {
+    if (typeof x.item === "string" && (x.price != null || x.type != null)) {
       out.push(x);
       return;
     }
@@ -154,7 +159,7 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
   }
 
   const syncAt = nowIso();
-  const nextAt = new Date(Date.now() + 75 * 60_000).toISOString();
+  const nextAt = new Date(Date.now() + 65 * 60_000).toISOString();
 
   // Loja canônica do dono: prefere a loja criada no dashboard; senão a já vinculada à conexão.
   // Uma loja por dono/conta: itens do /shop ficam nela, sem localização por placa.
@@ -200,7 +205,7 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
         shopId,
         String(l.item || l.item_name || "ITEM"),
         String(l.item_name || l.item || "Item"),
-        l.type === "buying" ? "buying" : "selling",
+        normalizeShopItemType(l.type),
         Number(l.price) || 0,
         Number(l.amount) || 1,
         Number(l.stock) || 0,

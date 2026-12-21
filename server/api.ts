@@ -401,7 +401,7 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
 
 function marketItems(url: URL) {
   const q = (url.searchParams.get("q") || "").trim().toLowerCase().replace(/_/g, " ");
-  const typeParam = url.searchParams.get("type") || "";
+  const typeParam = (url.searchParams.get("type") || "").trim().toLowerCase();
   const type = typeParam === "selling" || typeParam === "buying" ? typeParam : null;
   const rows = db.query(
     `SELECT i.item, i.item_name, i.type, i.price, i.amount, i.stock, i.is_approximate,
@@ -420,7 +420,6 @@ function marketItems(url: URL) {
     offers: Array<{ shopName: string; shopSlug: string; town: string | null; nation: string | null; price: number; amount: number; unit: number; stock: number; verified: boolean }>;
   }>();
   for (const r of rows) {
-    if (type && r.type !== type) continue;
     const amount = Number(r.amount) || 0;
     const price = Number(r.price) || 0;
     if (amount <= 0 || price <= 0) continue;
@@ -444,7 +443,7 @@ function marketItems(url: URL) {
       verified: r.verification_status === "verified"
     });
   }
-  const items = [...map.values()].map((g) => {
+  const allItems = [...map.values()].map((g) => {
     const prices = [...g.prices].sort((a, b) => a - b);
     const median = prices.length % 2 ? prices[prices.length >> 1] : (prices[(prices.length >> 1) - 1] + prices[prices.length >> 1]) / 2;
     const p25 = prices[Math.floor(prices.length * 0.25)] ?? median;
@@ -466,9 +465,14 @@ function marketItems(url: URL) {
       offers: g.offers.sort((a, b) => a.unit - b.unit).slice(0, 100)
     };
   }).filter((g) => !q || `${g.item} ${g.item_name}`.toLowerCase().replace(/_/g, " ").includes(q));
+  const typeCounts = {
+    selling: allItems.filter((g) => g.type === "selling").length,
+    buying: allItems.filter((g) => g.type === "buying").length
+  };
+  const items = type ? allItems.filter((g) => g.type === type) : allItems;
   items.sort((a, b) => b.listings - a.listings || b.shops - a.shops || a.item_name.localeCompare(b.item_name));
   const allShopsRow = db.query("SELECT COUNT(*)::int AS n FROM shops WHERE status = 'published' AND directory_published = 1").get() as any;
-  return { total: items.length, items: items.slice(0, 120), allShops: allShopsRow?.n ?? 0, generatedAt: nowIso() };
+  return { total: items.length, items: items.slice(0, 120), typeCounts, allShops: allShopsRow?.n ?? 0, generatedAt: nowIso() };
 }
 
 // ---------- Shops / connections ----------
@@ -579,12 +583,27 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
     const method = req.method.toUpperCase();
 
     // Coleta agendada na nuvem (Supabase pg_cron -> Vercel Function)
-    if (method === "POST" && path === "/api/cron/collect") {
+    if (method === "POST" && (path === "/api/cron/collect" || path === "/api/cron/shops")) {
       const secret = process.env.CRON_SECRET?.trim();
       const auth = req.headers.get("authorization")?.trim() || "";
       const headerSecret = req.headers.get("x-cron-secret")?.trim() || "";
       const authorized = Boolean(secret) && (auth === `Bearer ${secret}` || headerSecret === secret);
       if (!authorized) return err("Não autorizado.", 401);
+      if (path === "/api/cron/shops") {
+        const due = db.query(
+          "SELECT id FROM connections WHERE status = 'active' AND (next_sync_at IS NULL OR next_sync_at <= ?) ORDER BY id"
+        ).all(nowIso()) as Array<{ id: number }>;
+        const results: any[] = [];
+        for (const row of due) {
+          try {
+            const sync = await syncConnectionShops(row.id);
+            results.push({ connectionId: row.id, ok: true, ...sync });
+          } catch (e: any) {
+            results.push({ connectionId: row.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+        return json({ ok: true, due: due.length, results });
+      }
       const status = await runCollection("agendada (nuvem)");
       return json({ ok: status.phase === "done", collector: status });
     }

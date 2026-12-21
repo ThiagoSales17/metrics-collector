@@ -44,8 +44,10 @@ export function MercadoPage() {
       <div className="shops-toolbar panel market-toolbar">
         <label className="search-field wide"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar item…" aria-label="Buscar item" /></label>
         <div className="segmented-filter" role="group" aria-label="Filtrar por venda ou compra">
-          {([["all", "Todos"], ["selling", "Venda"], ["buying", "Compra"]] as const).map(([value, label]) => (
-            <button key={value} type="button" className={typeFilter === value ? "active" : ""} aria-pressed={typeFilter === value} onClick={() => setTypeFilter(value)}>{label}</button>
+          {([["all", "Todos", data?.typeCounts ? (data.typeCounts.selling + data.typeCounts.buying) : null], ["selling", "Venda", data?.typeCounts?.selling], ["buying", "Compra", data?.typeCounts?.buying]] as const).map(([value, label, count]) => (
+            <button key={value} type="button" className={typeFilter === value ? "active" : ""} aria-pressed={typeFilter === value} onClick={() => setTypeFilter(value)}>
+              {label}{count != null ? <span className="filter-count">{count}</span> : null}
+            </button>
           ))}
         </div>
         <div className="market-summary"><span><strong>{data?.allShops ?? 0}</strong> lojas no diretório</span><span><strong>{data?.total ?? 0}</strong> itens distintos</span></div>
