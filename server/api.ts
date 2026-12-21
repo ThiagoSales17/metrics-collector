@@ -591,7 +591,7 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
       if (!authorized) return err("Não autorizado.", 401);
       if (path === "/api/cron/shops") {
         const due = db.query(
-          "SELECT id FROM connections WHERE status = 'active' AND (next_sync_at IS NULL OR next_sync_at <= ?) ORDER BY id"
+          "SELECT id FROM connections WHERE status = 'active' AND next_sync_at IS NOT NULL AND next_sync_at <= ? ORDER BY id"
         ).all(nowIso()) as Array<{ id: number }>;
         const results: any[] = [];
         for (const row of due) {
