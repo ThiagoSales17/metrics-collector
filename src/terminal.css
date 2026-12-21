@@ -784,6 +784,8 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .wise-login-link { color: var(--tv-text); text-decoration: none; font-size: 0.78rem; font-weight: 600; padding: 8px 12px; border-radius: 999px; }
 .wise-login-link:hover { background: var(--tv-surface-2); color: var(--tv-text-strong); }
 .landing-header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.wise-lang-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--tv-border-strong); background: transparent; color: var(--tv-text); border-radius: 999px; padding: 7px 10px; font-family: var(--mono); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease; }
+.wise-lang-btn:hover { background: var(--tv-surface-2); color: var(--tv-text-strong); border-color: var(--tv-text); }
 .wise-header-cta, .wise-cta-primary, .wise-cta-secondary {
   display: inline-flex;
   align-items: center;

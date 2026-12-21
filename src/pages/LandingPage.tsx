@@ -15,102 +15,34 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { fmtCompact, fmtDate, fmtInt, fmtNum, fmtPct } from "../format";
+import { fmtCompact, fmtInt, fmtNum, fmtPct } from "../format";
 import { DEFAULT_OVERLAYS, MarketChart } from "../components/MarketChart";
 import { GoldIcon } from "../components/GoldIcon";
 import { useAutoRefresh } from "../useAutoRefresh";
+import { useLandingLang } from "../landingLang";
+import { LANDING_COPY } from "../landingTranslations";
 
-const countryFlags = [
-  { code: "br", label: "Brasil" },
-  { code: "fr", label: "França" },
-  { code: "us", label: "Estados Unidos" },
-  { code: "de", label: "Alemanha" },
-  { code: "jp", label: "Japão" },
-  { code: "gb", label: "Reino Unido" },
-  { code: "ca", label: "Canadá" },
-  { code: "au", label: "Austrália" }
-];
-
-const features = [
-  {
-    icon: TrendingUp,
-    title: "Gráficos de terminal",
-    text: "Candles OHLC reais, crosshair, zoom, pan, múltiplos timeframes e indicadores técnicos calculados sobre barras observadas."
-  },
-  {
-    icon: CircleDollarSign,
-    title: "Indicadores rastreáveis",
-    text: "Riqueza observada, Gini, capitalização observada, HHI, CR4, volatilidade e dispersão de preços com fonte e fórmula declaradas."
-  },
-  {
-    icon: Store,
-    title: "Bolsa de índices",
-    text: "Global (ETG), Nações, Towns e Lojas registradas em índices sintéticos de base 100 com cobertura visível."
-  },
-  {
-    icon: Scale,
-    title: "Desigualdade e concentração",
-    text: "Curva de Lorenz, faixas de riqueza em escala log, top 1%/10% e concentração de mercado por Nações e Towns."
-  },
-  {
-    icon: Users,
-    title: "Watchlist e rankings",
-    text: "Acompanhe ativos na watchlist e explore rankings de jogadores, towns e nações derivados dos saldos observados."
-  },
-  {
-    icon: Store,
-    title: "Lojas, TP e avaliações",
-    text: "Lojas verificadas pela API oficial ou declaradas pela comunidade, com itens, preço unitário, coordenadas, mapa e reputação."
-  }
-];
-
-const scopes = [
-  {
-    ticker: "ETG",
-    title: "Global",
-    text: "Capital dos jogadores, população observada e número de towns em uma leitura macro do servidor."
-  },
-  {
-    ticker: "N-*",
-    title: "Nações",
-    text: "Cofre institucional, população e território de cada nação rastreada."
-  },
-  {
-    ticker: "T-*",
-    title: "Towns",
-    text: "Cofre, residentes, território e atividade local de cada town."
-  },
-  {
-    ticker: "S-*",
-    title: "Lojas",
-    text: "Estoque anunciado, unidades e vendas reais quando houver loja verificada opt-in."
-  }
-];
-
-const steps = [
-  {
-    title: "Coleta oficial",
-    text: "Snapshots públicos da API v4 do EarthMC quando há chave configurada; coleta agendada a cada 5 minutos."
-  },
-  {
-    title: "Agregação por timeframe",
-    text: "Observações reais viram buckets 10m/1h/4h/1D/1W. Buckets sem dados não existem e barras de um ponto são sinalizadas."
-  },
-  {
-    title: "Indicadores testados",
-    text: "SMA, EMA, Bollinger, RSI, MACD, volatilidade, HHI e índice de preços têm fórmulas explícitas e mínimo de histórico."
-  },
-  {
-    title: "Limites honestos",
-    text: "Opt-out, ouro físico, lojas não conectadas e preços anunciados vs transações realizadas são separados na interface."
-  }
-];
+const countryCodes = ["br", "fr", "us", "de", "jp", "gb", "ca", "au"];
+const featureIcons = [TrendingUp, CircleDollarSign, Store, Scale, Users, Store];
+const trustIcons = [LockKeyhole, BookOpen, ShieldCheck];
 
 export function LandingPage() {
   const { user } = useAuth();
+  const { lang } = useLandingLang();
+  const c = LANDING_COPY[lang];
   const [preview, setPreview] = useState<any>(null);
   const [previewError, setPreviewError] = useState(false);
   const dashboardTarget = user ? "/dashboard" : "/login";
+
+  const fmtDateLocal = (iso: string | null | undefined, withTime = false): string => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleDateString(lang === "en" ? "en-US" : "pt-BR", {
+      day: "2-digit", month: "short", year: "numeric",
+      ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {})
+    });
+  };
 
   const loadPreview = () => {
     api<any>("/api/public/market-preview")
@@ -124,47 +56,48 @@ export function LandingPage() {
   const latestBar = preview?.bars?.length ? preview.bars[preview.bars.length - 1] : null;
   const firstBar = preview?.bars?.length ? preview.bars[0] : null;
   const previewChange = latestBar && firstBar && firstBar.open > 0 ? ((latestBar.close / firstBar.open) - 1) * 100 : null;
+  const previewAssetName = preview?.asset?.ticker === "ETG" && lang === "en" ? "Global Index" : (preview?.asset?.name || c.cardIndexFallback);
 
   return (
     <div className="wise-landing">
       <section className="wise-hero">
         <div className="container wise-hero-grid">
           <div className="wise-hero-copy">
-            <span className="wise-kicker"><RefreshCw size={13} /> Observatório econômico · EarthMC</span>
-            <h1>A economia do EarthMC,<br /><span className="wise-highlight">clara como o mercado.</span></h1>
+            <span className="wise-kicker"><RefreshCw size={13} /> {c.heroKicker}</span>
+            <h1>{c.heroLine1}<br /><span className="wise-highlight">{c.heroLine2}</span></h1>
             <div className="wise-hero-actions">
               <Link to={dashboardTarget} className="wise-cta-primary">
-                Acessar Dashboard <ArrowRight size={16} />
+                {c.dashboardCta} <ArrowRight size={16} />
               </Link>
-              {!user && <Link to="/register" className="wise-cta-secondary">Criar conta</Link>}
+              {!user && <Link to="/register" className="wise-cta-secondary">{c.createAccount}</Link>}
             </div>
             <div className="wise-trust-row">
-              <div><span><GoldIcon size={22} /> Ouro observado</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
-              <div><span>Jogadores observados</span><strong>{s ? fmtCompact(s.playersObserved) : "—"}</strong></div>
-              <div><span>Último snapshot</span><strong>{fmtDate(s?.snapshotDate)}</strong></div>
+              <div><span><GoldIcon size={22} /> {c.trustGold}</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
+              <div><span>{c.trustPlayers}</span><strong>{s ? fmtCompact(s.playersObserved) : "—"}</strong></div>
+              <div><span>{c.trustSnapshot}</span><strong>{fmtDateLocal(s?.snapshotDate)}</strong></div>
             </div>
             <div className="wise-flag-strip">
-              <div className="wise-flags" aria-label="Comunidades internacionais">
-                {countryFlags.map((flag) => (
-                  <img key={flag.code} src={`/flags/${flag.code}.png`} alt={flag.label} title={flag.label} className="wise-flag" loading="lazy" />
+              <div className="wise-flags" aria-label={c.flagsAria}>
+                {countryCodes.map((code) => (
+                  <img key={code} src={`/flags/${code}.png`} alt={c.flagNames[code] || code} title={c.flagNames[code] || code} className="wise-flag" loading="lazy" />
                 ))}
               </div>
-              <span>Comunidades internacionais · o mesmo servidor, fusos e mercados diferentes</span>
+              <span>{c.flagsNote}</span>
             </div>
           </div>
 
           <div className="wise-hero-card">
             <div className="wise-card-head">
               <div>
-                <span className="wise-card-kicker">{preview?.asset?.ticker || "ETG"} · {preview?.asset?.name || "Índice Global"}</span>
-                <small>{preview ? `${preview.timeframe} · ${preview.range === "intraday" ? "sessão intradiária real" : fmtDate(preview.summary?.snapshotDate)}` : "carregando série real…"}</small>
+                <span className="wise-card-kicker">{preview?.asset?.ticker || "ETG"} · {previewAssetName}</span>
+                <small>{preview ? `${preview.timeframe} · ${preview.range === "intraday" ? c.cardIntraday : fmtDateLocal(preview.summary?.snapshotDate)}` : c.cardLoading}</small>
               </div>
-              <span className="wise-live-badge"><i /> dados reais</span>
+              <span className="wise-live-badge"><i /> {c.liveBadge}</span>
             </div>
 
             <div className="wise-card-quote">
               <div>
-                <span>Nível atual</span>
+                <span>{c.currentLevel}</span>
                 <strong>{latestBar ? fmtNum(latestBar.close, 2) : "—"}</strong>
               </div>
               {previewChange != null && (
@@ -176,27 +109,27 @@ export function LandingPage() {
 
             <div className="wise-card-chart">
               {previewError ? (
-                <div className="wise-chart-empty"><strong>Prévia indisponível</strong><span>Não foi possível carregar a série pública real.</span></div>
+                <div className="wise-chart-empty"><strong>{c.previewUnavailable}</strong><span>{c.previewUnavailableSub}</span></div>
               ) : preview?.bars?.length ? (
                 <MarketChart bars={preview.bars} overlays={{ ...DEFAULT_OVERLAYS, volume: false }} height={276} compact />
               ) : (
-                <div className="wise-chart-empty"><strong>Carregando gráfico real…</strong><span>ETG · candles OHLC observados</span></div>
+                <div className="wise-chart-empty"><strong>{c.loadingChart}</strong><span>{c.loadingChartSub}</span></div>
               )}
             </div>
 
             <div className="wise-card-footer">
-              <Link to={dashboardTarget}>Abrir terminal <ArrowUpRight size={13} /></Link>
+              <Link to={dashboardTarget}>{c.openTerminal} <ArrowUpRight size={13} /></Link>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="wise-stats-band" aria-label="Indicadores reais do último snapshot">
+      <section className="wise-stats-band" aria-label={c.statsAria}>
         <div className="container wise-stats-grid">
-          <div><span><GoldIcon size={22} /> Riqueza observada</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
-          <div><span>Coeficiente de Gini</span><strong>{s ? fmtNum(s.gini, 3) : "—"}</strong></div>
-          <div><span>Top 10% detêm</span><strong>{s ? fmtPct(s.top10 * 100) : "—"}</strong></div>
-          <div><span>Nações / Towns</span><strong>{s ? `${fmtInt(s.nations)} / ${fmtInt(s.towns)}` : "—"}</strong></div>
+          <div><span><GoldIcon size={22} /> {c.statsWealth}</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
+          <div><span>{c.statsGini}</span><strong>{s ? fmtNum(s.gini, 3) : "—"}</strong></div>
+          <div><span>{c.statsTop10}</span><strong>{s ? fmtPct(s.top10 * 100) : "—"}</strong></div>
+          <div><span>{c.statsNationsTowns}</span><strong>{s ? `${fmtInt(s.nations)} / ${fmtInt(s.towns)}` : "—"}</strong></div>
         </div>
       </section>
 
@@ -204,13 +137,13 @@ export function LandingPage() {
         <div className="container">
           <div className="wise-section-head">
             <div>
-              <span className="wise-section-kicker">Funcionalidades</span>
-              <h2>Tudo para entender a economia do servidor em um só lugar.</h2>
+              <span className="wise-section-kicker">{c.featuresKicker}</span>
+              <h2>{c.featuresTitle}</h2>
             </div>
           </div>
           <div className="wise-feature-grid">
-            {features.map((f) => {
-              const Icon = f.icon;
+            {c.features.map((f, i) => {
+              const Icon = featureIcons[i] || TrendingUp;
               return (
                 <article key={f.title} className="wise-feature-card">
                   <div className="wise-feature-icon"><Icon size={19} /></div>
@@ -227,30 +160,29 @@ export function LandingPage() {
         <div className="container">
           <div className="wise-panel-split">
             <div className="wise-panel-copy">
-              <span className="wise-section-kicker">Indicadores econômicos</span>
-              <h2>Números que explicam o mercado, não apenas números soltos.</h2>
+              <span className="wise-section-kicker">{c.indicatorsKicker}</span>
+              <h2>{c.indicatorsTitle}</h2>
               <ul className="wise-check-list">
-                <li><strong>Riqueza e desigualdade:</strong> Gini, curva de Lorenz, percentis e distribuição em faixa log.</li>
-                <li><strong>Concentração de mercado:</strong> HHI, CR4 e número efetivo de entidades por Nações e Towns.</li>
-                <li><strong>Capitalização observada:</strong> ouro virtual, cofres institucionais e estoque anunciado com bases separadas.</li>
-                <li><strong>Risco e preços:</strong> volatilidade realizada, dispersão entre lojas, índice de preços e inflação observada quando há histórico.</li>
+                {c.indicatorChecks.map((item) => (
+                  <li key={item.title}><strong>{item.title}</strong>{item.text}</li>
+                ))}
               </ul>
-              <Link to={dashboardTarget} className="wise-inline-link">Explorar indicadores no terminal <ArrowRight size={15} /></Link>
+              <Link to={dashboardTarget} className="wise-inline-link">{c.exploreIndicators} <ArrowRight size={15} /></Link>
             </div>
             <div className="wise-metrics-card">
               <div className="wise-metrics-head">
-                <span>Snapshot mais recente</span>
-                <strong>{fmtDate(s?.snapshotDate)}</strong>
+                <span>{c.metricsHead}</span>
+                <strong>{fmtDateLocal(s?.snapshotDate)}</strong>
               </div>
               <div className="wise-metrics-rows">
-                <div><span>Ouro virtual observado</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
-                <div><span>Jogadores observados</span><strong>{s ? fmtCompact(s.playersObserved) : "—"}</strong></div>
-                <div><span>Gini dos jogadores</span><strong>{s ? fmtNum(s.gini, 3) : "—"}</strong></div>
-                <div><span>Concentração no top 10%</span><strong>{s ? fmtPct(s.top10 * 100) : "—"}</strong></div>
-                <div><span>Nações rastreadas</span><strong>{s ? fmtInt(s.nations) : "—"}</strong></div>
-                <div><span>Towns rastreadas</span><strong>{s ? fmtInt(s.towns) : "—"}</strong></div>
+                <div><span>{c.metricsGold}</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
+                <div><span>{c.metricsPlayers}</span><strong>{s ? fmtCompact(s.playersObserved) : "—"}</strong></div>
+                <div><span>{c.metricsGini}</span><strong>{s ? fmtNum(s.gini, 3) : "—"}</strong></div>
+                <div><span>{c.metricsTop10}</span><strong>{s ? fmtPct(s.top10 * 100) : "—"}</strong></div>
+                <div><span>{c.metricsNations}</span><strong>{s ? fmtInt(s.nations) : "—"}</strong></div>
+                <div><span>{c.metricsTowns}</span><strong>{s ? fmtInt(s.towns) : "—"}</strong></div>
               </div>
-              <p className="wise-metrics-foot">Fonte: API oficial EarthMC v4 · snapshot oficial mais recente. Indicadores sem histórico suficiente aparecem como indisponíveis.</p>
+              <p className="wise-metrics-foot">{c.metricsFoot}</p>
             </div>
           </div>
         </div>
@@ -260,13 +192,13 @@ export function LandingPage() {
         <div className="container">
           <div className="wise-section-head">
             <div>
-              <span className="wise-section-kicker">Bolsa de índices</span>
-              <h2>Quatro escopos. Um pregão auditável.</h2>
+              <span className="wise-section-kicker">{c.bolsaKicker}</span>
+              <h2>{c.bolsaTitle}</h2>
             </div>
           </div>
           <div className="wise-bolsa-grid">
             <div className="wise-scope-list">
-              {scopes.map((scope) => (
+              {c.scopes.map((scope) => (
                 <div key={scope.ticker} className="wise-scope-row">
                   <span className="wise-scope-code">{scope.ticker}</span>
                   <div>
@@ -280,16 +212,16 @@ export function LandingPage() {
             <div className="wise-bolsa-side">
               <div className="wise-side-card">
                 <TrendingUp size={20} />
-                <h3>Gráficos de terminal</h3>
-                <p>Candlestick OHLC, crosshair, zoom, pan, escala logarítmica e painéis sincronizados para indicadores.</p>
+                <h3>{c.sideTerminalChartsTitle}</h3>
+                <p>{c.sideTerminalChartsText}</p>
                 <div className="wise-side-tags">
                   <span>SMA</span><span>EMA</span><span>Bollinger</span><span>RSI 14</span><span>MACD</span><span>Volume</span>
                 </div>
               </div>
               <div className="wise-side-card">
                 <ShieldCheck size={20} />
-                <h3>Integridade de dados</h3>
-                <p>Indicadores com histórico mínimo e motivo explícito quando indisponíveis. Preço anunciado nunca é confundido com transação realizada.</p>
+                <h3>{c.sideIntegrityTitle}</h3>
+                <p>{c.sideIntegrityText}</p>
               </div>
             </div>
           </div>
@@ -300,12 +232,12 @@ export function LandingPage() {
         <div className="container">
           <div className="wise-section-head">
             <div>
-              <span className="wise-section-kicker">Como funciona</span>
-              <h2>Da API oficial até o gráfico, sem atalhos.</h2>
+              <span className="wise-section-kicker">{c.stepsKicker}</span>
+              <h2>{c.stepsTitle}</h2>
             </div>
           </div>
           <div className="wise-steps-grid">
-            {steps.map((step) => (
+            {c.steps.map((step) => (
               <article key={step.title} className="wise-step-card">
                 <h3>{step.title}</h3>
                 <p>{step.text}</p>
@@ -313,9 +245,15 @@ export function LandingPage() {
             ))}
           </div>
           <div className="wise-trust-grid">
-            <div><LockKeyhole size={17} /><span><strong>Acesso protegido</strong><small>Dashboard autenticado com sessão HttpOnly.</small></span></div>
-            <div><BookOpen size={17} /><span><strong>Metodologia aberta</strong><small>Fórmulas e limitações documentadas por indicador.</small></span></div>
-            <div><ShieldCheck size={17} /><span><strong>Projeto de fã</strong><small>Sem vínculo com EarthMC, Mojang ou Microsoft.</small></span></div>
+            {c.trust.map((item, i) => {
+              const Icon = trustIcons[i] || ShieldCheck;
+              return (
+                <div key={item.title}>
+                  <Icon size={17} />
+                  <span><strong>{item.title}</strong><small>{item.text}</small></span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -324,14 +262,14 @@ export function LandingPage() {
         <div className="container">
           <div className="wise-final-card">
             <div>
-              <span className="wise-section-kicker">Pronto para começar</span>
-              <h2>Veja os dados.<br />Depois leia o mercado.</h2>
+              <span className="wise-section-kicker">{c.finalKicker}</span>
+              <h2>{c.finalLine1}<br />{c.finalLine2}</h2>
             </div>
             <div className="wise-final-actions">
               <Link to={dashboardTarget} className="wise-cta-primary">
-                Acessar Dashboard <ArrowRight size={16} />
+                {c.dashboardCta} <ArrowRight size={16} />
               </Link>
-              {!user && <Link to="/register" className="wise-cta-secondary">Criar conta</Link>}
+              {!user && <Link to="/register" className="wise-cta-secondary">{c.createAccount}</Link>}
             </div>
           </div>
         </div>
