@@ -3,10 +3,10 @@
 - **Nome:** EconomyTracker.
 - **Direção:** bolsa/terminal editorial em preto e branco, com blocos sólidos vermelhos e verdes. Sem gradientes decorativos, sem sombras suaves, sem cantos arredondados, sem emojis como ícones e sem estética de dashboard SaaS.
 - **Paleta:**
-  - tinta `#0a0a0a` e papel `#f4f2ea` / branco `#ffffff` como base;
-  - verde `#0e8f4d` para alta, verificado, disponível e blocos positivos;
-  - vermelho `#e5372c` para baixa, alerta, ação primária e blocos negativos;
-  - cinza `#62625b` apenas para texto secundário.
+  - preto `#000000` e branco `#ffffff` como única base (sem creme, bege, papel ou verde-escuro);
+  - verde `#00a651` para alta, verificado, disponível e blocos positivos;
+  - vermelho `#ff1e1e` para baixa, alerta, ação primária e blocos negativos;
+  - cinza neutro `#555555` apenas para texto secundário.
 - **Tipografia:**
   - display: **Outfit Variable** (títulos em caixa alta, peso 900, tracking apertado);
   - corpo: **Instrument Sans Variable**;
