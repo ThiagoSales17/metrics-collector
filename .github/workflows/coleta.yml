@@ -1,0 +1,36 @@
+name: Coleta contínua EarthMC
+
+on:
+  schedule:
+    # a cada 5 minutos (UTC); o GitHub pode atrasar levemente em horários de pico
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: economytracker-coleta
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Instalar dependências
+        run: bun install --frozen-lockfile
+
+      - name: Coletar EarthMC e importar no Supabase
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          EARTHMC_API_KEY: ${{ secrets.EARTHMC_API_KEY }}
+          KEY_ENCRYPTION_SECRET: ${{ secrets.KEY_ENCRYPTION_SECRET }}
+          COLLECT_INTERVAL_MINUTES: "5"
+          REQUEST_BUDGET_PER_MIN: "170"
+        run: bun run scripts/collect-once.ts

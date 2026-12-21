@@ -18,9 +18,10 @@ export type CollectorStatus = {
 };
 
 const INTERVAL_MIN = Math.max(1, Number(process.env.COLLECT_INTERVAL_MINUTES || 15));
-const REQUEST_BUDGET_PER_MIN = Math.max(10, Number(process.env.REQUEST_BUDGET_PER_MIN || 75));
+const REQUEST_BUDGET_PER_MIN = Math.min(175, Math.max(10, Number(process.env.REQUEST_BUDGET_PER_MIN || 75)));
 const PAUSE_MS = Math.ceil(60_000 / REQUEST_BUDGET_PER_MIN);
 const BATCH = 100;
+const COLLECTOR_LOCK_ID = 918_273_645;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let memoryRunning = false;
@@ -78,16 +79,34 @@ async function fetchDetails(
   apiKey: string,
   onProgress: (done: number, total: number) => void
 ): Promise<any[]> {
-  const out: any[] = [];
   const total = Math.ceil(names.length / BATCH);
-  for (let i = 0; i < names.length; i += BATCH) {
-    const batch = names.slice(i, i + BATCH);
-    const res = await apiRequest(path, { method: "POST", apiKey, body: { query: batch, template } });
-    if (Array.isArray(res)) out.push(...res);
-    onProgress(Math.floor(i / BATCH) + 1, total);
-    await sleep(PAUSE_MS);
-  }
-  return out;
+  if (!total) return [];
+  const results: any[][] = Array.from({ length: total }, () => []);
+  let nextIndex = 0;
+  let done = 0;
+  let nextSlot = 0;
+  const reserveDelay = () => {
+    const now = Date.now();
+    const at = Math.max(now, nextSlot);
+    nextSlot = at + PAUSE_MS;
+    return at - now;
+  };
+  const workers = Math.min(6, total);
+  const worker = async () => {
+    while (true) {
+      const i = nextIndex++;
+      if (i >= total) return;
+      const wait = reserveDelay();
+      if (wait > 0) await sleep(wait);
+      const batch = names.slice(i * BATCH, (i + 1) * BATCH);
+      const res = await apiRequest(path, { method: "POST", apiKey, body: { query: batch, template } });
+      if (Array.isArray(res)) results[i] = res;
+      done += 1;
+      onProgress(done, total);
+    }
+  };
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  return results.flat();
 }
 
 /**
@@ -114,6 +133,10 @@ export async function runCollection(reason = "agendada"): Promise<CollectorStatu
   }
 
   memoryRunning = true;
+  if (!acquireCollectorLock()) {
+    memoryRunning = false;
+    return getCollectorStatus();
+  }
   let status: CollectorStatus = {
     ...current,
     running: true,
@@ -215,7 +238,23 @@ export async function runCollection(reason = "agendada"): Promise<CollectorStatu
     return status;
   } finally {
     memoryRunning = false;
+    releaseCollectorLock();
   }
+}
+
+function acquireCollectorLock(): boolean {
+  try {
+    const row = db.query("SELECT pg_try_advisory_lock(?) AS ok", COLLECTOR_LOCK_ID).get() as { ok?: number | boolean } | null;
+    return Number(row?.ok) === 1 || row?.ok === true;
+  } catch {
+    return true;
+  }
+}
+
+function releaseCollectorLock(): void {
+  try {
+    db.query("SELECT pg_advisory_unlock(?)", COLLECTOR_LOCK_ID).get();
+  } catch {}
 }
 
 export function startCollector(): void {
@@ -239,7 +278,9 @@ export function startCollector(): void {
   const boot = setTimeout(async () => {
     const startedAt = Date.now();
     const status = getCollectorStatus();
-    if (status.lastAttempt == null) {
+    const lastSuccessMs = status.lastSuccess ? Date.parse(status.lastSuccess) : 0;
+    const needsInitialRun = status.lastAttempt == null || status.phase === "no-key" || !status.lastSuccess || Date.now() - lastSuccessMs >= interval;
+    if (needsInitialRun) {
       if (serverApiKey()) await runCollection("inicial");
       else await runCollection("sem chave");
     }

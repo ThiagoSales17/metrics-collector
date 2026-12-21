@@ -1,0 +1,8 @@
+.env
+.env.*
+node_modules
+.git
+data/*.sqlite
+data/*.sqlite-*
+data/.key_secret
+scripts/migrate-to-supabase.ts

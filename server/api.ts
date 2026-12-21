@@ -1,16 +1,7 @@
 import { db, nowIso, getState, setState } from "./db";
-import {
-  clearSessionCookie,
-  createSession,
-  destroySession,
-  getUser,
-  loginUser,
-  publicUser,
-  registerUser,
-  sessionCookie,
-  type User
-} from "./auth";
+import { getUser, publicUser, type User } from "./auth";
 import { getCollectorStatus, runCollection } from "./collector";
+import { getAssetAnalytics, heatmapData, listAnalyticsAssets, economyAnalytics, macroAnalytics, publicMarketPreview } from "./analytics";
 import { connectPlayer, EarthMcError, syncConnectionShops } from "./earthmc";
 import { ensureShopAsset, getAssetByTicker, rebuildBarsForAsset, refreshShopObservation } from "./bolsa";
 import {
@@ -43,8 +34,8 @@ async function readJson(req: Request): Promise<any> {
   }
 }
 
-function requireUser(req: Request): User {
-  const u = getUser(req);
+async function requireUser(req: Request): Promise<User> {
+  const u = await getUser(req);
   if (!u) throw Object.assign(new Error("Faça login para continuar."), { status: 401 });
   return u;
 }
@@ -545,30 +536,31 @@ function handleWatchlist(req: Request, url: URL, user: User | null): Response | 
 export async function handleApi(req: Request, url: URL): Promise<Response | null> {
   if (!url.pathname.startsWith("/api/")) return null;
   try {
-    const user = getUser(req);
     const path = url.pathname;
     const method = req.method.toUpperCase();
 
-    if (method === "GET" && path === "/api/health") return json({ ok: true, time: nowIso() });
+    // Coleta agendada na nuvem (Supabase pg_cron -> Vercel Function)
+    if (method === "POST" && path === "/api/cron/collect") {
+      const secret = process.env.CRON_SECRET?.trim();
+      const auth = req.headers.get("authorization")?.trim() || "";
+      const headerSecret = req.headers.get("x-cron-secret")?.trim() || "";
+      const authorized = Boolean(secret) && (auth === `Bearer ${secret}` || headerSecret === secret);
+      if (!authorized) return err("Não autorizado.", 401);
+      const status = await runCollection("agendada (nuvem)");
+      return json({ ok: status.phase === "done", collector: status });
+    }
 
-    // Auth
-    if (method === "POST" && path === "/api/auth/register") {
-      const body = await readJson(req);
-      const u = await registerUser(String(body.email || ""), String(body.name || ""), String(body.password || ""));
-      const session = createSession(u.id);
-      return json({ user: publicUser(u) }, { headers: { "Set-Cookie": sessionCookie(session.id) } });
-    }
-    if (method === "POST" && path === "/api/auth/login") {
-      const body = await readJson(req);
-      const u = await loginUser(String(body.email || ""), String(body.password || ""));
-      const session = createSession(u.id);
-      return json({ user: publicUser(u) }, { headers: { "Set-Cookie": sessionCookie(session.id) } });
-    }
-    if (method === "POST" && path === "/api/auth/logout") {
-      destroySession(req);
-      return json({ ok: true }, { headers: { "Set-Cookie": clearSessionCookie() } });
-    }
+    const user = await getUser(req);
+
+    if (method === "GET" && path === "/api/health") return json({ ok: true, time: nowIso() });
+    if (method === "GET" && path === "/api/public/market-preview") return json(publicMarketPreview());
+
+    // Auth: identidade gerenciada pelo Supabase Auth; o servidor valida o Bearer token.
+    if (method === "POST" && path === "/api/auth/logout") return json({ ok: true });
     if (method === "GET" && path === "/api/auth/me") return json({ user: publicUser(user) });
+
+    // Todas as rotas de dados do dashboard exigem sessão autenticada.
+    if (!user) return err("Faça login para continuar.", 401);
 
     // Meta / status
     if (method === "GET" && path === "/api/status") {
@@ -576,12 +568,21 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
       return json({ collector: getCollectorStatus(), snapshots: snaps, hasApiKey: Boolean(process.env.EARTHMC_API_KEY?.trim()) });
     }
     if (method === "POST" && path === "/api/collector/run") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       if (process.env.ALLOW_MANUAL_COLLECT !== "true") return err("Coleta manual desabilitada. Defina ALLOW_MANUAL_COLLECT=true no servidor se precisar.", 403);
       const status = await runCollection(`manual (${u.name})`);
       return json({ ok: true, collector: status });
     }
     if (method === "GET" && path === "/api/overview") return json(overviewHandler());
+    if (method === "GET" && path === "/api/analytics/asset") {
+      const ticker = url.searchParams.get("ticker") || "ETG";
+      const data = getAssetAnalytics(ticker, url.searchParams.get("timeframe"), url.searchParams.get("range"), user.id);
+      return data ? json(data) : err("Ativo não encontrado.", 404);
+    }
+    if (method === "GET" && path === "/api/analytics/assets") return json(listAnalyticsAssets(url, user.id));
+    if (method === "GET" && path === "/api/analytics/heatmap") return json(heatmapData(url.searchParams.get("scope"), Number(url.searchParams.get("limit") || 120)));
+    if (method === "GET" && path === "/api/analytics/economy") return json(economyAnalytics());
+    if (method === "GET" && path === "/api/analytics/macro") return json(macroAnalytics());
     if (method === "GET" && path === "/api/rankings") return json(rankingsHandler(url));
     if (method === "GET" && path === "/api/explorer") return json(explorerHandler(url));
     if (method === "GET" && path === "/api/market/items") return json(marketItems(url));
@@ -612,13 +613,13 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
       return json(shop);
     }
     if (method === "POST" && path === "/api/shops") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const body = await readJson(req);
       const shop = createManualShop(u.id, body);
       return json({ shop }, { status: 201 });
     }
     if (shopSlugMatch && (method === "PATCH" || method === "DELETE")) {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(shopSlugMatch[1])) as any;
       if (!row) return err("Loja não encontrada.", 404);
       if (method === "DELETE") {
@@ -633,7 +634,7 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
     // Reviews
     const reviewsMatch = /^\/api\/shops\/([^/]+)\/reviews$/.exec(path);
     if (method === "POST" && reviewsMatch) {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(reviewsMatch[1])) as any;
       if (!row) return err("Loja não encontrada.", 404);
       const body = await readJson(req);
@@ -642,7 +643,7 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
     }
     const reviewMatch = /^\/api\/shops\/([^/]+)\/reviews\/(\d+)$/.exec(path);
     if (reviewMatch && method === "DELETE") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(reviewMatch[1])) as any;
       if (!row) return err("Loja não encontrada.", 404);
       const rating = deleteReview(row.id, Number(reviewMatch[2]), u.id);
@@ -650,7 +651,7 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
     }
     const responseMatch = /^\/api\/shops\/([^/]+)\/reviews\/(\d+)\/response$/.exec(path);
     if (responseMatch && method === "POST") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(responseMatch[1])) as any;
       if (!row) return err("Loja não encontrada.", 404);
       const body = await readJson(req);
@@ -659,7 +660,7 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
     }
     const visibilityMatch = /^\/api\/shops\/([^/]+)\/visibility$/.exec(path);
     if (visibilityMatch && method === "POST") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(visibilityMatch[1])) as any;
       if (!row) return err("Loja não encontrada.", 404);
       const body = await readJson(req);
@@ -679,26 +680,26 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
 
     // Me / connections
     if (method === "GET" && path === "/api/me/shops") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       return json({ items: getOwnedShops(u.id) });
     }
     if (method === "GET" && path === "/api/me/activity") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       return json(myActivity(u.id, url));
     }
     if (method === "GET" && path === "/api/me/connections") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       return json({ items: myConnections(u.id) });
     }
     if (method === "POST" && path === "/api/connections") {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const body = await readJson(req);
       const result = await connectPlayer(u.id, String(body.playerName || ""), String(body.apiKey || ""));
       return json({ ok: true, ...result, connections: myConnections(u.id) });
     }
     const connMatch = /^\/api\/connections\/(\d+)(?:\/(sync))?$/.exec(path);
     if (connMatch) {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const connId = Number(connMatch[1]);
       const conn = db.query("SELECT * FROM connections WHERE id = ? AND user_id = ?").get(connId, u.id) as any;
       if (!conn) return err("Conexão não encontrada.", 404);

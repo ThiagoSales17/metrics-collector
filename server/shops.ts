@@ -147,31 +147,24 @@ export type ShopItemInput = {
   stock?: number | string;
 };
 
-function normalizeItems(items: ShopItemInput[] | undefined) {
-  if (!Array.isArray(items)) return [];
-  const out: Array<{ item: string; item_name: string; type: string; price: number; amount: number; stock: number }> = [];
-  for (const it of items) {
-    const name = String(it.item_name || it.item || "").trim().slice(0, 80);
-    if (!name) continue;
-    const price = Number(it.price);
-    const amount = Number(it.amount);
-    const stock = Number(it.stock);
-    if (!Number.isFinite(price) || price < 0) continue;
-    out.push({
-      item: String(it.item || slugify(name).toUpperCase().replace(/-/g, "_")).slice(0, 80),
-      item_name: name,
-      type: it.type === "buying" ? "buying" : "selling",
-      price,
-      amount: Number.isFinite(amount) && amount > 0 ? amount : 1,
-      stock: Number.isFinite(stock) && stock >= 0 ? stock : 0
-    });
+function cleanImageUrl(input: any): string | null {
+  if (input === undefined || input === null) return null;
+  const raw = String(input).trim().slice(0, 600);
+  if (!raw) return null;
+  if (!/^https?:\/\//i.test(raw) && !raw.startsWith("/")) {
+    throw new Error("Banner e ícone devem ser uma URL http(s) ou um caminho iniciado por /.");
   }
-  return out;
+  return raw;
 }
 
 export function createManualShop(userId: number, input: any) {
   const displayName = String(input.display_name || "").trim().slice(0, 80);
   if (displayName.length < 3) throw new Error("Informe um nome para a loja (mínimo 3 caracteres).");
+  if (input.items !== undefined) {
+    const attempted = Array.isArray(input.items) ? input.items.filter((it: any) => String(it?.item_name || it?.item || "").trim()).length : 0;
+    if (attempted > 0) throw new Error("Os itens das lojas são sincronizados automaticamente pela API oficial e não podem ser cadastrados manualmente.");
+  }
+  if (input.index_opt_in) throw new Error("Participação na Bolsa exige loja verificada sincronizada pela API oficial.");
   const x = input.x === "" || input.x == null ? null : Number(input.x);
   const y = input.y === "" || input.y == null ? null : Number(input.y);
   const z = input.z === "" || input.z == null ? null : Number(input.z);
@@ -180,34 +173,25 @@ export function createManualShop(userId: number, input: any) {
   const town = input.town_name ? String(input.town_name).trim().slice(0, 60) : null;
   const nation = input.nation_name ? String(input.nation_name).trim().slice(0, 60) : null;
   if (!town && (x == null || z == null)) throw new Error("Informe a town ou as coordenadas X/Z para o comando de TP e o mapa.");
-  const items = normalizeItems(input.items);
-  if (input.index_opt_in && !items.length) throw new Error("Para participar da Bolsa, informe pelo menos um item vendido com preço e estoque.");
+  const bannerUrl = cleanImageUrl(input.banner_url);
+  const iconUrl = cleanImageUrl(input.icon_url);
   const now = nowIso();
   const slug = uniqueSlug(displayName);
-  const indexOptIn = Boolean(input.index_opt_in);
   const id = transaction(() => {
     const res = db.query(
-      `INSERT INTO shops (owner_user_id, source, display_name, slug, description, status, verification_status, town_name, nation_name, x, y, z, world, route_note, directory_published, index_opt_in, index_opt_in_at, contact, location_key, created_at, updated_at)
-       VALUES (?, 'manual', ?, ?, ?, 'published', 'unverified', ?, ?, ?, ?, ?, 'minecraft:overworld', ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO shops (owner_user_id, source, display_name, slug, description, status, verification_status, town_name, nation_name, x, y, z, world, route_note, directory_published, index_opt_in, index_opt_in_at, contact, banner_url, icon_url, location_key, created_at, updated_at)
+       VALUES (?, 'manual', ?, ?, ?, 'published', 'unverified', ?, ?, ?, ?, ?, 'minecraft:overworld', ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?)`
     ).run(
       userId, displayName, slug, String(input.description || "").trim().slice(0, 1000),
       town, nation, x, y, z, String(input.route_note || "").trim().slice(0, 400) || null,
-      input.directory_published === false ? 0 : 1, indexOptIn ? 1 : 0, indexOptIn ? now : null,
+      input.directory_published === false ? 0 : 1,
       String(input.contact || "").trim().slice(0, 120) || null,
+      bannerUrl, iconUrl,
       x != null && z != null ? `manual:${Math.floor(x / 16)}:${Math.floor(z / 16)}` : null,
       now, now
     );
-    const shopId = Number(res.lastInsertRowid);
-    const ins = db.prepare(
-      "INSERT INTO shop_items (shop_id, item, item_name, type, price, amount, stock, is_approximate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)"
-    );
-    for (const it of items) ins.run(shopId, it.item, it.item_name, it.type, it.price, it.amount, it.stock, now);
-    return shopId;
+    return Number(res.lastInsertRowid);
   });
-  if (indexOptIn) {
-    ensureShopAsset(id);
-    refreshShopObservation(id, now);
-  }
   return getPublicShopById(id, userId);
 }
 
@@ -222,6 +206,12 @@ export function updateShop(shopId: number, userId: number, input: any) {
   if (!shop) throw new Error("Loja não encontrada.");
   if (shop.owner_user_id !== userId) throw new Error("Você não tem permissão para editar esta loja.");
   if (shop.status === "removed") throw new Error("Loja removida.");
+  if (input.items !== undefined) {
+    const attempted = Array.isArray(input.items) ? input.items.filter((it: any) => String(it?.item_name || it?.item || "").trim()).length : 0;
+    if (attempted > 0 || (Array.isArray(input.items) && input.items.length > 0)) {
+      throw new Error("Os itens das lojas são sincronizados automaticamente pela API oficial e não podem ser editados manualmente.");
+    }
+  }
   const now = nowIso();
   const displayName = input.display_name != null ? String(input.display_name).trim().slice(0, 80) : shop.display_name;
   if (displayName.length < 3) throw new Error("Nome da loja muito curto.");
@@ -231,15 +221,15 @@ export function updateShop(shopId: number, userId: number, input: any) {
   if ((x != null && !Number.isFinite(x)) || (z != null && !Number.isFinite(z))) throw new Error("Coordenadas inválidas.");
   const directoryPublished = input.directory_published !== undefined ? (input.directory_published ? 1 : 0) : shop.directory_published;
   const indexOptIn = input.index_opt_in !== undefined ? (input.index_opt_in ? 1 : 0) : shop.index_opt_in;
-  const items = input.items !== undefined ? normalizeItems(input.items) : null;
-  if (shop.source === "earthmc_api" && items) throw new Error("Os itens de uma loja verificada vêm da API oficial e não podem ser editados manualmente.");
-  if (indexOptIn && shop.source === "manual") {
-    const finalItems = items ?? (db.query("SELECT * FROM shop_items WHERE shop_id = ?").all(shopId) as any[]);
-    if (!finalItems.length) throw new Error("Para participar da Bolsa, a loja precisa ter pelo menos um item com preço e estoque.");
+  if (indexOptIn && shop.source !== "earthmc_api") {
+    throw new Error("Participação na Bolsa exige loja verificada sincronizada pela API oficial.");
   }
+  const bannerUrl = input.banner_url !== undefined ? cleanImageUrl(input.banner_url) : shop.banner_url;
+  const iconUrl = input.icon_url !== undefined ? cleanImageUrl(input.icon_url) : shop.icon_url;
   transaction(() => {
     db.query(
       `UPDATE shops SET display_name = ?, description = ?, town_name = ?, nation_name = ?, x = ?, y = ?, z = ?, route_note = ?, contact = ?,
+         banner_url = ?, icon_url = ?,
          directory_published = ?, index_opt_in = ?, index_opt_in_at = CASE WHEN ? = 1 AND index_opt_in = 0 THEN ? ELSE index_opt_in_at END,
          updated_at = ? WHERE id = ?`
     ).run(
@@ -250,15 +240,9 @@ export function updateShop(shopId: number, userId: number, input: any) {
       x, y, z,
       input.route_note !== undefined ? (String(input.route_note).trim().slice(0, 400) || null) : shop.route_note,
       input.contact !== undefined ? (String(input.contact).trim().slice(0, 120) || null) : shop.contact,
+      bannerUrl, iconUrl,
       directoryPublished, indexOptIn, indexOptIn, now, now, shopId
     );
-    if (items) {
-      db.query("DELETE FROM shop_items WHERE shop_id = ?").run(shopId);
-      const ins = db.prepare(
-        "INSERT INTO shop_items (shop_id, item, item_name, type, price, amount, stock, is_approximate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)"
-      );
-      for (const it of items) ins.run(shopId, it.item, it.item_name, it.type, it.price, it.amount, it.stock, now);
-    }
   });
   if (indexOptIn) {
     ensureShopAsset(shopId);

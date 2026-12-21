@@ -1,6 +1,7 @@
 import { db, nowIso } from "./db";
 import { decryptSecret } from "./crypto";
 import { ensureShopAsset, refreshShopObservation, slugify } from "./bolsa";
+import { recordShopPrices } from "./prices";
 
 export const EARTHMC_API = process.env.EARTHMC_API || "https://api.earthmc.net/v4";
 const REQUEST_TIMEOUT = 60_000;
@@ -250,6 +251,7 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
           syncAt
         );
       }
+      recordShopPrices(shopId, syncAt);
       const shop = db.query("SELECT index_opt_in FROM shops WHERE id = ?").get(shopId) as any;
       if (shop?.index_opt_in) {
         refreshShopObservation(shopId, syncAt);

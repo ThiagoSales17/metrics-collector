@@ -41,7 +41,7 @@ export function RankingsPage() {
           <RankPanel title="Towns — gold por townblock" note="cofre ÷ território" rows={data.townsPerBlock} cols={["Town", "Gold/bloco"]} render={(t: any) => <><strong>{t.name}</strong><span>{fmtNum(t.value, 2)}</span></>} sub={(t: any) => `${fmtInt(t.town_blocks)} blocos`} />
         </div>
       </section>
-      <div className="inline-note"><Link to="/explorador">Abrir explorador completo <ArrowUpRight size={13} /></Link> — busca, ordenação e paginação para todos os registros.</div>
+      <div className="inline-note"><Link to="/dashboard/explorador">Abrir explorador completo <ArrowUpRight size={13} /></Link> — busca, ordenação e paginação para todos os registros.</div>
     </div>
   );
 }

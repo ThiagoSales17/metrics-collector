@@ -4,6 +4,7 @@ import { ArrowUpRight, MapPin, Plus, Search, ShieldCheck, Store } from "lucide-r
 import { api } from "../api";
 import { fmtDate, fmtNum, timeAgo, unitPrice } from "../format";
 import { EmptyState, ErrorBox, Loading, Stars, VerifiedBadge } from "../components/ui";
+import { MinecraftItemIcon } from "../components/MinecraftItemIcon";
 
 export function LojasPage() {
   const [q, setQ] = useState("");
@@ -34,7 +35,7 @@ export function LojasPage() {
           <h1>Lojas do EarthMC,<br /><em>com selo, rota e reputação.</em></h1>
           <p className="page-lede">Encontre lojas por item, town ou nação. Veja o comando de TP disponível, coordenadas e avaliações da comunidade. Lojas verificadas têm propriedade e dados confirmados via API oficial; não verificadas são cadastros da comunidade.</p>
         </div>
-        <Link to="/lojas/nova" className="btn btn-primary"><Plus size={16} /> Cadastrar minha loja</Link>
+        <Link to="/dashboard/lojas/nova" className="btn btn-primary"><Plus size={16} /> Cadastrar minha loja</Link>
       </header>
 
       <div className="shops-toolbar panel">
@@ -61,7 +62,7 @@ export function LojasPage() {
       {error && <ErrorBox message={error} onRetry={load} />}
       {loading && !data && <Loading label="Carregando lojas…" />}
       {!loading && data?.items?.length === 0 && (
-        <EmptyState title="Nenhuma loja encontrada." action={<Link to="/lojas/nova" className="btn btn-primary btn-small">Cadastrar loja</Link>}>
+        <EmptyState title="Nenhuma loja encontrada." action={<Link to="/dashboard/lojas/nova" className="btn btn-primary btn-small">Cadastrar loja</Link>}>
           {q ? "Tente outro termo de busca ou remova os filtros." : "Seja o primeiro a cadastrar uma loja no diretório."}
         </EmptyState>
       )}
@@ -70,17 +71,21 @@ export function LojasPage() {
           <div className="shops-grid">
             {data.items.map((shop: any) => (
               <article key={shop.id} className="shop-card panel">
+                {shop.banner_url && <div className="shop-card-banner"><img src={shop.banner_url} alt={`Banner de ${shop.display_name}`} loading="lazy" /></div>}
                 <div className="shop-card-top">
                   <VerifiedBadge status={shop.verification_status} small />
                   <span className="muted small">{timeAgo(shop.updated_at)}</span>
                 </div>
-                <h2><Link to={`/lojas/${shop.slug}`}>{shop.display_name}</Link></h2>
+                <div className="shop-card-title">
+                  {shop.icon_url && <img className="shop-icon shop-card-icon" src={shop.icon_url} alt={`Ícone de ${shop.display_name}`} loading="lazy" />}
+                  <h2><Link to={`/dashboard/lojas/${shop.slug}`}>{shop.display_name}</Link></h2>
+                </div>
                 <p className="shop-location"><MapPin size={14} /> {shop.town_name || "Local não informado"}{shop.nation_name ? ` · ${shop.nation_name}` : ""}</p>
                 <p className="shop-desc">{shop.description || "Sem descrição."}</p>
                 {shop.topItems?.length > 0 && (
                   <ul className="shop-items-preview">
                     {shop.topItems.map((it: any) => (
-                      <li key={it.id}><span>{it.item_name || it.item}</span><span className="mono">{fmtNum(unitPrice(it.price, it.amount), 2)} <small>gold/item</small></span></li>
+                      <li key={it.id}><span className="mc-item-label"><MinecraftItemIcon item={it.item} name={it.item_name} size={24} /><span>{it.item_name || it.item}</span></span><span className="mono">{fmtNum(unitPrice(it.price, it.amount), 2)} <small>gold/item</small></span></li>
                     ))}
                   </ul>
                 )}
@@ -91,7 +96,7 @@ export function LojasPage() {
                   {shop.tp && <span className="tp-chip mono">{shop.tp.primary}</span>}
                 </div>
                 <div className="shop-card-actions">
-                  <Link to={`/lojas/${shop.slug}`} className="btn btn-outline btn-small">Ver loja e como chegar <ArrowUpRight size={14} /></Link>
+                  <Link to={`/dashboard/lojas/${shop.slug}`} className="btn btn-outline btn-small">Ver loja e como chegar <ArrowUpRight size={14} /></Link>
                 </div>
               </article>
             ))}

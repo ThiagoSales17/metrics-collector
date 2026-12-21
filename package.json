@@ -17,8 +17,12 @@
     "@fontsource-variable/newsreader": "^5.2.5",
     "@fontsource-variable/outfit": "^5.3.1",
     "@gsap/react": "^2.1.2",
+    "@supabase/supabase-js": "2",
+    "chart.js": "4.4.7",
     "gsap": "^3.15.1",
+    "lightweight-charts": "4.2.3",
     "lucide-react": "^0.468.0",
+    "postgres": "^4.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.1"

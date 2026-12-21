@@ -82,8 +82,8 @@ export function DashboardPage() {
             Dados reais, cobertura explícita e nenhum número inventado.
           </p>
           <div className="hero-actions">
-            <Link to="/bolsa" className="btn btn-primary">Abrir dashboard da Bolsa <ArrowUpRight size={16} /></Link>
-            <Link to="/lojas" className="btn btn-outline">Explorar lojas</Link>
+            <Link to="/dashboard/bolsa" className="btn btn-primary">Abrir dashboard da Bolsa <ArrowUpRight size={16} /></Link>
+            <Link to="/dashboard/lojas" className="btn btn-outline">Explorar lojas</Link>
           </div>
           <div className="hero-meta">
             <span><strong>Snapshot:</strong> {fmtDate(data.snapshot.collectedAt, true)}</span>
@@ -113,7 +113,7 @@ export function DashboardPage() {
               </div>
               <div className="hero-market-foot">
                 <span>{intraday?.bars?.length ? "Série intradiária real · coletas a cada 15–35 min em 09–10/10/2026" : `Base 100 · ${fmtDate(showBars?.[0]?.bucket_start)}`}</span>
-                <Link to="/bolsa" className="text-link light">Abrir dashboard da Bolsa <ArrowUpRight size={14} /></Link>
+                <Link to="/dashboard/bolsa" className="text-link light">Abrir dashboard da Bolsa <ArrowUpRight size={14} /></Link>
               </div>
             </div>
           ) : (
@@ -128,7 +128,7 @@ export function DashboardPage() {
             {[0, 1].map((copy) => (
               <div className="ticker-tape-group" key={copy} aria-hidden={copy === 1}>
                 {tapeItems.map((a) => (
-                  <Link key={`${copy}-${a.ticker}`} to={`/bolsa/${a.ticker}`} className="tape-item">
+                  <Link key={`${copy}-${a.ticker}`} to={`/dashboard/bolsa/${a.ticker}`} className="tape-item">
                     <span className="tape-ticker">{a.ticker}</span>
                     <span className="tape-name">{a.name}</span>
                     <span className={`change-block ${a.changePct >= 0 ? "up" : "down"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span>
@@ -148,7 +148,7 @@ export function DashboardPage() {
               A coleta automática de 15 em 15 minutos está agendada, mas aguarda <code>EARTHMC_API_KEY</code> no servidor.
               Enquanto isso, o painel usa os snapshots reais do repositório base (25/10 a 15/11/2026) + série intradiária real de 09–10/10.
             </span>
-            <Link to="/metodologia">Entenda os dados →</Link>
+            <Link to="/dashboard/metodologia">Entenda os dados →</Link>
           </div>
         )}
 
@@ -182,7 +182,7 @@ export function DashboardPage() {
             kicker="Retrato econômico"
             title="Cinco blocos, nenhum número decorativo"
             description="Cada bloco usa dados observados. O saldo virtual é o que aparece em /res, /t e /n; ouro físico em inventário ou enderchest não entra na conta."
-            action={<Link to="/metodologia" className="text-link">Como calculamos <ArrowUpRight size={14} /></Link>}
+            action={<Link to="/dashboard/metodologia" className="text-link">Como calculamos <ArrowUpRight size={14} /></Link>}
           />
           <Reveal className="bento-grid">
             <article className="bento-card bento-7 panel">
@@ -218,7 +218,7 @@ export function DashboardPage() {
               <div className="image-tile-overlay">
                 <span className="ticker">MAPA · MERCADO · OURO</span>
                 <h3>O que move o ouro é o que acontece no jogo.</h3>
-                <Link to="/lojas" className="text-link light">Ver lojas registradas <ArrowUpRight size={14} /></Link>
+                <Link to="/dashboard/lojas" className="text-link light">Ver lojas registradas <ArrowUpRight size={14} /></Link>
               </div>
             </ScaleFade>
           </Reveal>
@@ -241,7 +241,7 @@ export function DashboardPage() {
           />
           <div className="scope-accordion" role="list">
             {scopes.map((s) => (
-              <Link key={s.key} to={`/bolsa?scope=${s.key}`} className={`scope-slice tone-${s.tone}`} role="listitem">
+              <Link key={s.key} to={`/dashboard/bolsa?scope=${s.key}`} className={`scope-slice tone-${s.tone}`} role="listitem">
                 <span className="scope-index">0{scopes.findIndex((x) => x.key === s.key) + 1}</span>
                 <div className="scope-slice-body">
                   <h3>{s.title}</h3>
@@ -263,8 +263,8 @@ export function DashboardPage() {
                 Global, Nações, Towns e Lojas registradas. Cada candle usa observações reais; volume é a soma das vendas rastreadas. Sem book fictício e sem candles inventados.
               </p>
               <div className="bolsa-teaser-actions">
-                <Link to="/bolsa" className="btn btn-light">Abrir dashboard da Bolsa <ArrowUpRight size={16} /></Link>
-                <Link to="/metodologia" className="text-link light">Metodologia dos índices</Link>
+                <Link to="/dashboard/bolsa" className="btn btn-light">Abrir dashboard da Bolsa <ArrowUpRight size={16} /></Link>
+                <Link to="/dashboard/metodologia" className="text-link light">Metodologia dos índices</Link>
               </div>
             </div>
             {global && (
@@ -281,7 +281,7 @@ export function DashboardPage() {
         </section>
 
         <section className="section-block">
-          <SectionHead kicker="Rankings" title="Os maiores da economia observada" description="Saldos virtuais no snapshot mais recente. Clique em Rankings para as visões derivadas." action={<Link to="/rankings" className="text-link">Todos os rankings <ArrowUpRight size={14} /></Link>} />
+          <SectionHead kicker="Rankings" title="Os maiores da economia observada" description="Saldos virtuais no snapshot mais recente. Clique em Rankings para as visões derivadas." action={<Link to="/dashboard/rankings" className="text-link">Todos os rankings <ArrowUpRight size={14} /></Link>} />
           <div className="rankings-grid">
             <RankCard title="Jogadores" items={data.topPlayers} render={(p: any) => <><span className="rank-name">{p.name}</span><span className="rank-value">{fmtInt(p.balance)}</span></>} />
             <RankCard title="Nações" items={data.topNations} render={(n: any) => <><span className="rank-name">{n.name}<small>{fmtInt(n.residents)} residentes</small></span><span className="rank-value">{fmtInt(n.balance)}</span></>} />
@@ -294,7 +294,7 @@ export function DashboardPage() {
             <div className="manifesto-title">
               <span className="eyebrow light">Transparência</span>
               <h2>O que estes números <em>não dizem</em></h2>
-              <Link to="/metodologia" className="btn btn-light">Ler metodologia completa <ArrowUpRight size={15} /></Link>
+              <Link to="/dashboard/metodologia" className="btn btn-light">Ler metodologia completa <ArrowUpRight size={15} /></Link>
             </div>
             <ScrubText
               className="manifesto-text"

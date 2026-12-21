@@ -5,3 +5,7 @@ data/*.sqlite
 data/*.sqlite-*
 *.log
 data/.key_secret
+.vercel
+.env*
+server/lib/bundle/
+server/lib/libpq.so.5

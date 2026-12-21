@@ -1,292 +1,247 @@
-import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { CString, dlopen, FFIType } from "bun:ffi";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { PGLIBS_TGZ_BASE64 } from "./lib/pglibs-b64";
+import { join } from "node:path";
 
 export const ROOT = join(import.meta.dir, "..");
-export const DATA_DIR = process.env.DATA_DIR || join(ROOT, "data");
-mkdirSync(DATA_DIR, { recursive: true });
+export const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? "/tmp" : join(ROOT, "data"));
+try { mkdirSync(DATA_DIR, { recursive: true }); } catch {}
+export const DB_PATH = process.env.DATABASE_URL || "";
+if (!DB_PATH) throw new Error("DATABASE_URL não configurada. Configure o Supabase Postgres no .env.");
 
-export const DB_PATH = process.env.DB_PATH || join(DATA_DIR, "economytracker.sqlite");
+function resolveLibpqPath(): string {
+  const found = [join(import.meta.dir, "lib", "bundle", "libpq.so.5"), join(process.cwd(), "server", "lib", "bundle", "libpq.so.5"), "/var/task/server/lib/bundle/libpq.so.5"].find((p) => existsSync(p));
+  if (found) return found;
+  const dir = "/tmp/pg-bundle-economytracker";
+  const target = join(dir, "libpq.so.5");
+  if (!existsSync(target)) {
+    mkdirSync(dir, { recursive: true });
+    const tar = gunzipSync(Buffer.from(PGLIBS_TGZ_BASE64, "base64"));
+    let offset = 0;
+    while (offset + 512 <= tar.length) {
+      const name = tar.subarray(offset, offset + 100).toString("utf8").replace(/\0.*$/, "");
+      if (!name) break;
+      const sizeStr = tar.subarray(offset + 124, offset + 136).toString("utf8").replace(/\0.*$/, "").trim();
+      const size = parseInt(sizeStr || "0", 8) || 0;
+      const type = tar[offset + 156];
+      const start = offset + 512;
+      if ((type === 0 || type === 48) && size > 0) {
+        const base = name.replace(/^\.\//, "").split("/").pop()!;
+        if (base && !base.includes("..")) {
+          writeFileSync(join(dir, base), tar.subarray(start, start + size), { mode: 0o755 });
+        }
+      }
+      offset = start + Math.ceil(size / 512) * 512;
+    }
+  }
+  return target;
+}
+const libpqPath = resolveLibpqPath();
 
-export const db = new Database(DB_PATH, { create: true });
-db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+const ffi = dlopen(libpqPath, {
+  PQconnectdb: { args: [FFIType.cstring], returns: FFIType.ptr },
+  PQstatus: { args: [FFIType.ptr], returns: FFIType.i32 },
+  PQerrorMessage: { args: [FFIType.ptr], returns: FFIType.ptr },
+  PQexec: { args: [FFIType.ptr, FFIType.cstring], returns: FFIType.ptr },
+  PQresultStatus: { args: [FFIType.ptr], returns: FFIType.i32 },
+  PQresultErrorMessage: { args: [FFIType.ptr], returns: FFIType.ptr },
+  PQntuples: { args: [FFIType.ptr], returns: FFIType.i32 },
+  PQnfields: { args: [FFIType.ptr], returns: FFIType.i32 },
+  PQfname: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.ptr },
+  PQgetvalue: { args: [FFIType.ptr, FFIType.i32, FFIType.i32], returns: FFIType.ptr },
+  PQgetisnull: { args: [FFIType.ptr, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  PQcmdTuples: { args: [FFIType.ptr], returns: FFIType.ptr },
+  PQclear: { args: [FFIType.ptr], returns: FFIType.void },
+  PQfinish: { args: [FFIType.ptr], returns: FFIType.void }
+});
+
+const sym = ffi.symbols;
+const cstr = (p: any): string => (p ? new CString(p).toString() : "");
+const connStr = Buffer.from(DB_PATH + "\0");
+function openConnection() {
+  const c = sym.PQconnectdb(connStr);
+  if (!c || sym.PQstatus(c) !== 0) {
+    const err = c ? cstr(sym.PQerrorMessage(c)) : "falha ao alocar conexão";
+    throw new Error(`Não foi possível conectar ao Supabase Postgres: ${err}`);
+  }
+  return c;
+}
+let conn: any = openConnection();
+function ensureConnection() {
+  if (!conn || sym.PQstatus(conn) !== 0) {
+    try { sym.PQfinish(conn); } catch {}
+    conn = openConnection();
+  }
+}
+
+const PGRES_TUPLES_OK = 2;
+const PGRES_COMMAND_OK = 1;
 
 export function nowIso(): string {
   return new Date().toISOString();
 }
 
+function sqlLiteral(v: any): string {
+  if (v === null || v === undefined) return "NULL";
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "NULL";
+  if (typeof v === "boolean") return v ? "1" : "0";
+  if (v instanceof Date) return `'${v.toISOString().replace(/'/g, "''")}'`;
+  return `'${String(v).replace(/'/g, "''")}'`;
+}
+
+const ID_TABLES = new Set([
+  "users", "connections", "snapshots", "players", "towns", "nations",
+  "shops", "shop_items", "shop_reviews", "activity_events", "market_assets",
+  "market_observations", "market_bars", "shop_reports", "item_price_observations"
+]);
+
+function translateSql(input: string, params: any[]): string {
+  let s = input.trim().replace(/;\s*$/, "");
+  s = s.replace(/\bCOLLATE\s+NOCASE\b/gi, "");
+  s = s.replace(/\bLIKE\b/gi, "ILIKE");
+
+  if (/^\s*INSERT\s+OR\s+IGNORE\s+INTO/i.test(s)) {
+    s = s.replace(/^\s*INSERT\s+OR\s+IGNORE\s+INTO/i, "INSERT INTO");
+    if (!/\bON\s+CONFLICT\b/i.test(s)) s += " ON CONFLICT DO NOTHING";
+  }
+  if (/^\s*INSERT\s+OR\s+REPLACE\s+INTO/i.test(s)) {
+    throw new Error("INSERT OR REPLACE não é suportado; use ON CONFLICT.");
+  }
+
+  let i = 0;
+  s = s.replace(/\?/g, () => {
+    if (i >= params.length) throw new Error("Parâmetros insuficientes para a consulta SQL.");
+    return sqlLiteral(params[i++]);
+  });
+  if (i !== params.length) {
+    throw new Error(`Parâmetros extras na consulta SQL (${params.length - i}).`);
+  }
+
+  if (/^\s*INSERT\s+INTO/i.test(s) && !/\bRETURNING\b/i.test(s)) {
+    const m = /^\s*INSERT\s+INTO\s+(?:public\.)?([a-z0-9_]+)/i.exec(s);
+    if (m && ID_TABLES.has(m[1].toLowerCase())) s += " RETURNING id";
+  }
+  return s;
+}
+
+function parseValue(res: any, row: number, col: number): any {
+  if (sym.PQgetisnull(res, row, col)) return null;
+  const raw = cstr(sym.PQgetvalue(res, row, col));
+  if (/^-?\d+$/.test(raw)) {
+    const n = Number(raw);
+    return Number.isSafeInteger(n) ? n : raw;
+  }
+  if (/^-?\d+\.\d+$/.test(raw)) {
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : raw;
+  }
+  return raw;
+}
+
+function runSql(sqlInput: string, params: any[]) {
+  ensureConnection();
+  const sql = translateSql(sqlInput, params);
+  const res = sym.PQexec(conn, Buffer.from(sql + "\0"));
+  if (!res) throw new Error(`Falha no Postgres: ${cstr(sym.PQerrorMessage(conn))}`);
+  const status = sym.PQresultStatus(res);
+  if (status !== PGRES_TUPLES_OK && status !== PGRES_COMMAND_OK) {
+    const msg = cstr(sym.PQresultErrorMessage(res)) || cstr(sym.PQerrorMessage(conn));
+    sym.PQclear(res);
+    throw new Error(`Erro SQL Postgres: ${msg}`);
+  }
+  let rows: any[] = [];
+  if (status === PGRES_TUPLES_OK) {
+    const nRows = sym.PQntuples(res);
+    const nCols = sym.PQnfields(res);
+    const names = Array.from({ length: nCols }, (_, c) => cstr(sym.PQfname(res, c)));
+    rows = Array.from({ length: nRows }, (_, r) => {
+      const row: Record<string, any> = {};
+      for (let c = 0; c < nCols; c++) row[names[c]] = parseValue(res, r, c);
+      return row;
+    });
+  }
+  let changes = 0;
+  try { changes = Number(cstr(sym.PQcmdTuples(res))) || 0; } catch {}
+  if (!changes && status === PGRES_TUPLES_OK && /^\s*INSERT\s+INTO/i.test(sql)) changes = rows.length;
+  sym.PQclear(res);
+  return { rows, changes };
+}
+
+type QueryResult = { all: (...p: any[]) => any[]; get: (...p: any[]) => any; run: (...p: any[]) => { changes: number; lastInsertRowid: number } };
+type Statement = QueryResult;
+
+export const db = {
+  query(sql: string, ...params: any[]): QueryResult {
+    return {
+      all: (...p: any[]) => runSql(sql, [...params, ...p]).rows,
+      get: (...p: any[]) => runSql(sql, [...params, ...p]).rows[0] ?? null,
+      run: (...p: any[]) => {
+        const out = runSql(sql, [...params, ...p]);
+        let lastId = 0;
+        if (out.rows[0] && typeof out.rows[0].id === "number") lastId = out.rows[0].id;
+        else if (/^\s*INSERT\s+INTO/i.test(sql)) {
+          try {
+            const r = runSql("SELECT lastval() AS id", []);
+            lastId = Number(r.rows[0]?.id) || 0;
+          } catch {}
+        }
+        return { changes: out.changes, lastInsertRowid: lastId };
+      }
+    };
+  },
+  prepare(sql: string): Statement {
+    return this.query(sql);
+  },
+  exec(sql: string): void {
+    ensureConnection();
+    const res = sym.PQexec(conn, Buffer.from(sql + "\0"));
+    if (!res) throw new Error(cstr(sym.PQerrorMessage(conn)));
+    const status = sym.PQresultStatus(res);
+    if (status !== PGRES_TUPLES_OK && status !== PGRES_COMMAND_OK) {
+      const msg = cstr(sym.PQresultErrorMessage(res)) || cstr(sym.PQerrorMessage(conn));
+      sym.PQclear(res);
+      throw new Error(`Erro SQL Postgres: ${msg}`);
+    }
+    sym.PQclear(res);
+  },
+  transaction<T>(fn: () => T): () => T {
+    return () => {
+      db.exec("BEGIN");
+      try {
+        const r = fn();
+        db.exec("COMMIT");
+        return r;
+      } catch (e) {
+        try { db.exec("ROLLBACK"); } catch {}
+        throw e;
+      }
+    };
+  }
+};
+
 export function initDb(): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-      name TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
+  // Schema gerenciado por supabase/migrations. Mantido por compatibilidade de boot.
+}
 
-    CREATE TABLE IF NOT EXISTS sessions (
-      id TEXT PRIMARY KEY,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
+export function insertMany(
+  table: string,
+  columns: string[],
+  rows: any[][],
+  onConflict = "",
+  chunkSize = 200
+): void {
+  if (!rows.length) return;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
+    const tuple = `(${columns.map(() => "?").join(",")})`;
+    const sql = `INSERT INTO ${table} (${columns.join(",")}) VALUES ${chunk.map(() => tuple).join(",")}${onConflict}`;
+    db.query(sql, ...chunk.flat()).run();
+  }
+}
 
-    CREATE TABLE IF NOT EXISTS connections (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      player_name TEXT NOT NULL,
-      player_uuid TEXT,
-      key_ciphertext TEXT NOT NULL,
-      key_iv TEXT NOT NULL,
-      key_last4 TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'active',
-      last_sync_at TEXT,
-      next_sync_at TEXT,
-      sse_status TEXT NOT NULL DEFAULT 'idle',
-      last_error TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(user_id, player_name)
-    );
-
-    CREATE TABLE IF NOT EXISTS snapshots (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      collected_at TEXT NOT NULL UNIQUE,
-      source TEXT NOT NULL DEFAULT 'seed',
-      server_json TEXT,
-      metrics_json TEXT,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS server_stats (
-      snapshot_id INTEGER PRIMARY KEY REFERENCES snapshots(id) ON DELETE CASCADE,
-      version TEXT,
-      online INTEGER DEFAULT 0,
-      max_players INTEGER DEFAULT 0,
-      residents INTEGER DEFAULT 0,
-      nomads INTEGER DEFAULT 0,
-      towns INTEGER DEFAULT 0,
-      nations INTEGER DEFAULT 0,
-      town_blocks INTEGER DEFAULT 0,
-      raw_json TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS players (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
-      name TEXT NOT NULL,
-      uuid TEXT,
-      balance REAL NOT NULL DEFAULT 0,
-      num_friends INTEGER,
-      town_name TEXT,
-      nation_name TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_players_snap ON players(snapshot_id);
-    CREATE INDEX IF NOT EXISTS idx_players_snap_balance ON players(snapshot_id, balance DESC);
-    CREATE INDEX IF NOT EXISTS idx_players_snap_name ON players(snapshot_id, name COLLATE NOCASE);
-
-    CREATE TABLE IF NOT EXISTS towns (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
-      name TEXT NOT NULL,
-      uuid TEXT,
-      balance REAL NOT NULL DEFAULT 0,
-      residents INTEGER NOT NULL DEFAULT 0,
-      town_blocks INTEGER NOT NULL DEFAULT 0,
-      max_town_blocks INTEGER,
-      nation_name TEXT,
-      nation_uuid TEXT,
-      mayor_name TEXT,
-      is_public INTEGER,
-      can_outsiders_spawn INTEGER,
-      is_ruined INTEGER DEFAULT 0
-    );
-    CREATE INDEX IF NOT EXISTS idx_towns_snap ON towns(snapshot_id);
-    CREATE INDEX IF NOT EXISTS idx_towns_snap_balance ON towns(snapshot_id, balance DESC);
-    CREATE INDEX IF NOT EXISTS idx_towns_snap_name ON towns(snapshot_id, name COLLATE NOCASE);
-
-    CREATE TABLE IF NOT EXISTS nations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
-      name TEXT NOT NULL,
-      uuid TEXT,
-      balance REAL NOT NULL DEFAULT 0,
-      residents INTEGER NOT NULL DEFAULT 0,
-      towns INTEGER NOT NULL DEFAULT 0,
-      town_blocks INTEGER NOT NULL DEFAULT 0,
-      capital TEXT,
-      king TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_nations_snap ON nations(snapshot_id);
-    CREATE INDEX IF NOT EXISTS idx_nations_snap_balance ON nations(snapshot_id, balance DESC);
-    CREATE INDEX IF NOT EXISTS idx_nations_snap_name ON nations(snapshot_id, name COLLATE NOCASE);
-
-    CREATE TABLE IF NOT EXISTS shops (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      owner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-      connection_id INTEGER REFERENCES connections(id) ON DELETE SET NULL,
-      source TEXT NOT NULL DEFAULT 'manual',
-      display_name TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE,
-      description TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'published',
-      verification_status TEXT NOT NULL DEFAULT 'unverified',
-      verified_at TEXT,
-      last_verified_sync_at TEXT,
-      verification_method TEXT,
-      town_name TEXT,
-      nation_name TEXT,
-      x REAL,
-      y REAL,
-      z REAL,
-      world TEXT DEFAULT 'minecraft:overworld',
-      route_note TEXT,
-      directory_published INTEGER NOT NULL DEFAULT 1,
-      index_opt_in INTEGER NOT NULL DEFAULT 0,
-      index_opt_in_at TEXT,
-      contact TEXT,
-      location_key TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_shops_public ON shops(status, directory_published, verification_status);
-    CREATE INDEX IF NOT EXISTS idx_shops_owner ON shops(owner_user_id);
-
-    CREATE TABLE IF NOT EXISTS shop_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-      item TEXT NOT NULL,
-      item_name TEXT,
-      type TEXT NOT NULL DEFAULT 'selling',
-      price REAL NOT NULL DEFAULT 0,
-      amount REAL NOT NULL DEFAULT 1,
-      stock REAL NOT NULL DEFAULT 0,
-      is_approximate INTEGER NOT NULL DEFAULT 1,
-      updated_at TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_shop_items_shop ON shop_items(shop_id);
-
-    CREATE TABLE IF NOT EXISTS shop_reviews (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
-      body TEXT NOT NULL DEFAULT '',
-      tags_json TEXT NOT NULL DEFAULT '[]',
-      status TEXT NOT NULL DEFAULT 'published',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(shop_id, user_id)
-    );
-    CREATE INDEX IF NOT EXISTS idx_reviews_shop ON shop_reviews(shop_id, created_at DESC);
-
-    CREATE TABLE IF NOT EXISTS review_responses (
-      review_id INTEGER PRIMARY KEY REFERENCES shop_reviews(id) ON DELETE CASCADE,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      body TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS activity_events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      shop_id INTEGER REFERENCES shops(id) ON DELETE SET NULL,
-      connection_id INTEGER REFERENCES connections(id) ON DELETE SET NULL,
-      event_type TEXT NOT NULL,
-      item TEXT,
-      item_name TEXT,
-      price REAL,
-      amount REAL,
-      received_amount REAL,
-      total REAL,
-      buyer TEXT,
-      seller TEXT,
-      stock REAL,
-      x REAL,
-      y REAL,
-      z REAL,
-      world TEXT,
-      ts TEXT NOT NULL,
-      dedupe_key TEXT NOT NULL UNIQUE,
-      created_at TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_events_shop_ts ON activity_events(shop_id, ts DESC);
-    CREATE INDEX IF NOT EXISTS idx_events_conn_ts ON activity_events(connection_id, ts DESC);
-
-    CREATE TABLE IF NOT EXISTS market_assets (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      kind TEXT NOT NULL CHECK(kind IN ('global','nation','town','shop')),
-      ref_uuid TEXT,
-      shop_id INTEGER REFERENCES shops(id) ON DELETE CASCADE,
-      ticker TEXT NOT NULL UNIQUE,
-      slug TEXT NOT NULL UNIQUE,
-      display_name TEXT NOT NULL,
-      subtitle TEXT,
-      status TEXT NOT NULL DEFAULT 'active',
-      base_at TEXT,
-      base_level REAL NOT NULL DEFAULT 100,
-      methodology_version TEXT NOT NULL DEFAULT 'v1',
-      listed_at TEXT NOT NULL,
-      delisted_at TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_assets_kind ON market_assets(kind, status);
-
-    CREATE TABLE IF NOT EXISTS market_observations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      asset_id INTEGER NOT NULL REFERENCES market_assets(id) ON DELETE CASCADE,
-      ts TEXT NOT NULL,
-      level REAL NOT NULL,
-      dimensions_json TEXT NOT NULL,
-      coverage_json TEXT NOT NULL,
-      n_components INTEGER NOT NULL DEFAULT 0,
-      computed_at TEXT NOT NULL,
-      UNIQUE(asset_id, ts)
-    );
-    CREATE INDEX IF NOT EXISTS idx_obs_asset_ts ON market_observations(asset_id, ts);
-
-    CREATE TABLE IF NOT EXISTS market_bars (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      asset_id INTEGER NOT NULL REFERENCES market_assets(id) ON DELETE CASCADE,
-      interval TEXT NOT NULL DEFAULT '1h',
-      bucket_start TEXT NOT NULL,
-      open REAL NOT NULL,
-      high REAL NOT NULL,
-      low REAL NOT NULL,
-      close REAL NOT NULL,
-      volume_gold REAL NOT NULL DEFAULT 0,
-      volume_units REAL NOT NULL DEFAULT 0,
-      trade_count INTEGER NOT NULL DEFAULT 0,
-      no_new_data INTEGER NOT NULL DEFAULT 0,
-      n_components INTEGER NOT NULL DEFAULT 0,
-      coverage_json TEXT,
-      UNIQUE(asset_id, interval, bucket_start)
-    );
-    CREATE INDEX IF NOT EXISTS idx_bars_asset_bucket ON market_bars(asset_id, interval, bucket_start);
-
-    CREATE TABLE IF NOT EXISTS market_watchlist (
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      asset_id INTEGER NOT NULL REFERENCES market_assets(id) ON DELETE CASCADE,
-      created_at TEXT NOT NULL,
-      PRIMARY KEY (user_id, asset_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS shop_reports (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      shop_id INTEGER REFERENCES shops(id) ON DELETE CASCADE,
-      review_id INTEGER REFERENCES shop_reviews(id) ON DELETE CASCADE,
-      reporter_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-      reason TEXT NOT NULL,
-      details TEXT,
-      status TEXT NOT NULL DEFAULT 'open',
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS sync_state (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-  `);
+export function transaction<T>(fn: () => T): T {
+  return db.transaction(fn)();
 }
 
 export function getState(key: string): string | null {
@@ -298,8 +253,4 @@ export function setState(key: string, value: string): void {
   db.query(
     "INSERT INTO sync_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
   ).run(key, value, nowIso());
-}
-
-export function transaction<T>(fn: () => T): T {
-  return db.transaction(fn)();
 }

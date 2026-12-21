@@ -38,7 +38,7 @@ function MoverList({ title, items, tone }: { title: string; items: any[]; tone: 
         <ul className="mover-list">
           {items.map((a: any) => (
             <li key={a.ticker}>
-              <Link to={`/bolsa/${a.ticker}`} className="mover-link">
+              <Link to={`/dashboard/bolsa/${a.ticker}`} className="mover-link">
                 <span className="mover-name"><strong>{a.ticker}</strong><small>{a.name}</small></span>
                 <span className={`change-block ${a.changePct >= 0 ? "up" : "down"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span>
               </Link>
@@ -155,7 +155,7 @@ export function BolsaPage() {
           <CandlestickChart bars={g?.bars || []} height={370} emptyLabel="Índice Global sem observações." />
           <div className="dash-chart-foot">
             <span>{chartPeriod === "intraday" ? "Série intradiária real · coletas a cada 15–35 min em 09–10/10/2026" : `Base 100 em ${fmtDate(g?.bars?.[0]?.bucket_start)}`} · {g?.bars?.length || 0} barras reais</span>
-            <Link to="/bolsa/ETG" className="text-link light">Abrir ativo ETG <ArrowUpRight size={14} /></Link>
+            <Link to="/dashboard/bolsa/ETG" className="text-link light">Abrir ativo ETG <ArrowUpRight size={14} /></Link>
           </div>
         </section>
 
@@ -184,11 +184,11 @@ export function BolsaPage() {
           </section>
 
           <section className="panel watchlist-mini">
-            <div className="panel-head"><h3>Watchlist</h3><Link to="/minha-loja" className="text-link">{user ? "Minha conta" : "Entrar"} <ArrowUpRight size={13} /></Link></div>
+            <div className="panel-head"><h3>Watchlist</h3><Link to="/dashboard/minha-loja" className="text-link">{user ? "Minha conta" : "Entrar"} <ArrowUpRight size={13} /></Link></div>
             {user && data?.watchlist?.length ? (
               <ul className="watchlist-rows">
                 {data.watchlist.map((a: any) => (
-                  <li key={a.ticker}><Link to={`/bolsa/${a.ticker}`}><strong>{a.ticker}</strong><span>{a.name}</span></Link><span className={`change-block ${a.changePct >= 0 ? "up" : "down"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span></li>
+                  <li key={a.ticker}><Link to={`/dashboard/bolsa/${a.ticker}`}><strong>{a.ticker}</strong><span>{a.name}</span></Link><span className={`change-block ${a.changePct >= 0 ? "up" : "down"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span></li>
                 ))}
               </ul>
             ) : (
@@ -236,7 +236,7 @@ export function BolsaPage() {
             {scope === "shop"
               ? "Cadastre sua loja, informe itens com preço e estoque e ative “Participar da Bolsa”. Lojas verificadas com vendas via API alimentam também a atividade dos índices."
               : "Tente outro filtro ou escopo."}
-            {scope === "shop" && <Link to="/lojas/nova" className="btn btn-primary btn-small">Cadastrar minha loja</Link>}
+            {scope === "shop" && <Link to="/dashboard/lojas/nova" className="btn btn-primary btn-small">Cadastrar minha loja</Link>}
           </EmptyState>
         )}
         {data?.items?.length > 0 && (
@@ -251,8 +251,8 @@ export function BolsaPage() {
                 <tbody>
                   {data.items.map((a: any) => (
                     <tr key={a.ticker}>
-                      <td><Link to={`/bolsa/${a.ticker}`} className="ticker-link">{a.ticker}</Link></td>
-                      <td><Link to={`/bolsa/${a.ticker}`} className="asset-name">{a.name}<small>{a.subtitle}</small></Link></td>
+                      <td><Link to={`/dashboard/bolsa/${a.ticker}`} className="ticker-link">{a.ticker}</Link></td>
+                      <td><Link to={`/dashboard/bolsa/${a.ticker}`} className="asset-name">{a.name}<small>{a.subtitle}</small></Link></td>
                       <td><KindBadge kind={a.kind} /></td>
                       <td className="num mono">{fmtNum(a.level, 2)}</td>
                       <td className="num"><span className={`change-block ${a.changePct > 0.0001 ? "up" : a.changePct < -0.0001 ? "down" : "flat"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span></td>
@@ -264,7 +264,7 @@ export function BolsaPage() {
                             <Star size={16} fill={a.watchlisted ? "currentColor" : "none"} />
                           </button>
                         ) : (
-                          <Link to="/entrar" className="star-btn" title="Entre para usar a watchlist" aria-label="Entrar para usar a watchlist"><Star size={16} /></Link>
+                          <Link to="/login" className="star-btn" title="Entre para usar a watchlist" aria-label="Entrar para usar a watchlist"><Star size={16} /></Link>
                         )}
                       </td>
                     </tr>

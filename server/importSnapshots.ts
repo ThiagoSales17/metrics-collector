@@ -1,4 +1,4 @@
-import { db, nowIso, transaction } from "./db";
+import { db, insertMany, nowIso, transaction } from "./db";
 import { computeSnapshotMetrics } from "./economy";
 
 export type RawSnapshot = {
@@ -128,34 +128,39 @@ export function importSnapshot(raw: RawSnapshot, source: string): { id: number; 
       JSON.stringify(srv)
     );
 
-    const insPlayer = db.prepare(
-      "INSERT INTO players (snapshot_id, name, uuid, balance, num_friends, town_name, nation_name) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    insertMany(
+      "players",
+      ["snapshot_id", "name", "uuid", "balance", "num_friends", "town_name", "nation_name"],
+      players.map((p) => [snapshotId, p.name, p.uuid, p.balance, p.num_friends, p.town_name, p.nation_name]),
+      "",
+      250
     );
-    for (const p of players) {
-      insPlayer.run(snapshotId, p.name, p.uuid, p.balance, p.num_friends, p.town_name, p.nation_name);
-    }
 
-    const insTown = db.prepare(
-      `INSERT INTO towns (snapshot_id, name, uuid, balance, residents, town_blocks, max_town_blocks, nation_name, nation_uuid, mayor_name, is_public, can_outsiders_spawn, is_ruined)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    for (const t of towns) {
-      insTown.run(
+    insertMany(
+      "towns",
+      ["snapshot_id", "name", "uuid", "balance", "residents", "town_blocks", "max_town_blocks", "nation_name", "nation_uuid", "mayor_name", "is_public", "can_outsiders_spawn", "is_ruined"],
+      towns.map((t) => [
         snapshotId, t.name, t.uuid, t.balance, t.residents, t.town_blocks, t.max_town_blocks,
         t.nation_name, t.nation_uuid, t.mayor_name, t.is_public, t.can_outsiders_spawn, t.is_ruined
-      );
-    }
-
-    const insNation = db.prepare(
-      `INSERT INTO nations (snapshot_id, name, uuid, balance, residents, towns, town_blocks, capital, king)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ]),
+      "",
+      200
     );
-    for (const n of nations) {
-      insNation.run(snapshotId, n.name, n.uuid, n.balance, n.residents, n.towns, n.town_blocks, n.capital, n.king);
-    }
+
+    insertMany(
+      "nations",
+      ["snapshot_id", "name", "uuid", "balance", "residents", "towns", "town_blocks", "capital", "king"],
+      nations.map((n) => [snapshotId, n.name, n.uuid, n.balance, n.residents, n.towns, n.town_blocks, n.capital, n.king]),
+      "",
+      200
+    );
 
     return snapshotId;
   });
+
+  // Retenção: mantém bruto apenas dos 2 snapshots mais recentes; séries usam snapshots/agregados.
+  db.query("DELETE FROM players WHERE snapshot_id NOT IN (SELECT id FROM snapshots ORDER BY collected_at DESC LIMIT 2)").run();
+  db.query("DELETE FROM towns WHERE snapshot_id NOT IN (SELECT id FROM snapshots ORDER BY collected_at DESC LIMIT 2)").run();
 
   return { id, collectedAt, inserted: true };
 }

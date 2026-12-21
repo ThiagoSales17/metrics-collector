@@ -81,7 +81,7 @@ export function MinhaLojaPage() {
   if (authLoading) return <div className="container page"><Loading /></div>;
   if (!user) return (
     <div className="container page narrow">
-      <div className="panel auth-gate"><h1>Entre para gerenciar suas lojas</h1><p>Conecte sua API key do EarthMC para sincronizar lojas verificadas, ou cadastre uma loja manual não verificada.</p><Link to="/entrar" className="btn btn-primary">Entrar ou criar conta</Link></div>
+      <div className="panel auth-gate"><h1>Entre para gerenciar suas lojas</h1><p>Conecte sua API key do EarthMC para sincronizar lojas verificadas, ou cadastre uma loja manual não verificada.</p><Link to="/login" className="btn btn-primary">Entrar ou criar conta</Link></div>
     </div>
   );
   if (loading) return <div className="container page"><Loading label="Carregando seu painel…" /></div>;
@@ -94,7 +94,7 @@ export function MinhaLojaPage() {
           <h1>Minha loja</h1>
           <p className="page-lede">Conecte sua API key, publique lojas no diretório, participe da Bolsa e acompanhe a coleta de dados.</p>
         </div>
-        <Link to="/lojas/nova" className="btn btn-primary"><Plus size={16} /> Nova loja manual</Link>
+        <Link to="/dashboard/lojas/nova" className="btn btn-primary"><Plus size={16} /> Nova loja manual</Link>
       </header>
 
       {error && <ErrorBox message={error} onRetry={load} />}
@@ -126,7 +126,7 @@ export function MinhaLojaPage() {
             <div><dt>Próxima execução</dt><dd>{status?.collector?.nextRun ? fmtDate(status.collector.nextRun, true) : "—"}</dd></div>
             {status?.collector?.lastError && <div><dt>Último erro</dt><dd className="down">{status.collector.lastError}</dd></div>}
           </dl>
-          <Link to="/metodologia" className="text-link">Metodologia e limites <ArrowUpRight size={14} /></Link>
+          <Link to="/dashboard/metodologia" className="text-link">Metodologia e limites <ArrowUpRight size={14} /></Link>
         </section>
       </div>
 
@@ -198,30 +198,34 @@ export function MinhaLojaPage() {
       <section className="section-block">
         <div className="section-head">
           <div><span className="eyebrow">Seu portfólio de lojas</span><h2>Minhas lojas</h2><p>Lojas sincronizadas entram privadas por padrão. Publique no diretório e/ou ative a Bolsa quando quiser.</p></div>
-          <Link to="/lojas/nova" className="btn btn-outline btn-small"><Plus size={14} /> Cadastrar manual</Link>
+          <Link to="/dashboard/lojas/nova" className="btn btn-outline btn-small"><Plus size={14} /> Cadastrar manual</Link>
         </div>
         {shops.length === 0 ? (
-          <EmptyState title="Você ainda não tem lojas." action={<div className="inline-actions"><Link to="/lojas/nova" className="btn btn-primary btn-small">Cadastrar loja manual</Link></div>}>
+          <EmptyState title="Você ainda não tem lojas." action={<div className="inline-actions"><Link to="/dashboard/lojas/nova" className="btn btn-primary btn-small">Cadastrar loja manual</Link></div>}>
             Conecte sua API key acima para importar lojas do EarthMC automaticamente, ou cadastre uma loja manual (Não verificada).
           </EmptyState>
         ) : (
           <div className="my-shops-grid">
             {shops.map((shop) => (
               <article key={shop.id} className="panel my-shop-card">
+                {shop.banner_url && <div className="shop-card-banner"><img src={shop.banner_url} alt={`Banner de ${shop.display_name}`} loading="lazy" /></div>}
                 <div className="my-shop-head">
                   <VerifiedBadge status={shop.verification_status} small />
                   <span className="muted small">{shop.source === "earthmc_api" ? "sincronizada via API" : "cadastro manual"}</span>
                 </div>
-                <h3><Link to={`/lojas/${shop.slug}`}>{shop.display_name}</Link></h3>
+                <div className="shop-card-title">
+                  {shop.icon_url && <img className="shop-icon shop-card-icon" src={shop.icon_url} alt={`Ícone de ${shop.display_name}`} loading="lazy" />}
+                  <h3><Link to={`/dashboard/lojas/${shop.slug}`}>{shop.display_name}</Link></h3>
+                </div>
                 <p className="muted small">{shop.town_name || "Sem town"}{shop.nation_name ? ` · ${shop.nation_name}` : ""} · {shop.itemCount} item(ns) · {timeAgo(shop.updated_at)}</p>
                 <div className="my-shop-toggles">
                   <label className="switch-row"><span><strong>Diretório público</strong><small>Aparecer em Lojas</small></span><input type="checkbox" checked={shop.directory_published} disabled={busy === `directory_published-${shop.id}`} onChange={(e) => toggle(shop, "directory_published", e.target.checked)} /></label>
-                  <label className="switch-row"><span><strong>Participar da Bolsa</strong><small>Criar ativo {shop.asset?.ticker || "S-*"}</small></span><input type="checkbox" checked={shop.index_opt_in} disabled={busy === `index_opt_in-${shop.id}`} onChange={(e) => toggle(shop, "index_opt_in", e.target.checked)} /></label>
+                  <label className="switch-row"><span><strong>Participar da Bolsa</strong><small>{shop.source === "earthmc_api" ? `Criar ativo ${shop.asset?.ticker || "S-*"}` : "Disponível apenas para loja sincronizada via API"}</small></span><input type="checkbox" checked={shop.index_opt_in} disabled={shop.source !== "earthmc_api" || busy === `index_opt_in-${shop.id}`} onChange={(e) => toggle(shop, "index_opt_in", e.target.checked)} /></label>
                 </div>
                 <div className="my-shop-actions">
-                  {shop.asset && shop.index_opt_in && <Link to={`/bolsa/${shop.asset.ticker}`} className="text-link">Abrir ativo {shop.asset.ticker} <ArrowUpRight size={13} /></Link>}
+                  {shop.asset && shop.index_opt_in && <Link to={`/dashboard/bolsa/${shop.asset.ticker}`} className="text-link">Abrir ativo {shop.asset.ticker} <ArrowUpRight size={13} /></Link>}
                   <div className="inline-actions">
-                    <Link to={`/lojas/${shop.slug}/editar`} className="btn btn-outline btn-small"><Edit3 size={14} /> Editar</Link>
+                    <Link to={`/dashboard/lojas/${shop.slug}/editar`} className="btn btn-outline btn-small"><Edit3 size={14} /> Editar</Link>
                     <button type="button" className="btn btn-ghost btn-small danger" onClick={() => removeShop(shop)}><Trash2 size={14} /> Remover</button>
                   </div>
                 </div>

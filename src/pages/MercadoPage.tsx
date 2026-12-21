@@ -4,6 +4,7 @@ import { ArrowUpRight, Search, Store } from "lucide-react";
 import { api } from "../api";
 import { fmtCompact, fmtInt, fmtNum, timeAgo } from "../format";
 import { EmptyState, ErrorBox, Loading } from "../components/ui";
+import { MinecraftItemIcon } from "../components/MinecraftItemIcon";
 
 export function MercadoPage() {
   const [q, setQ] = useState("");
@@ -31,7 +32,7 @@ export function MercadoPage() {
           <h1>Preços de verdade,<br /><em>de lojas de verdade.</em></h1>
           <p className="page-lede">Agregado dos itens anunciados pelas lojas registradas no site. Preço unitário = preço da troca ÷ quantidade. Lojas verificadas vêm da API oficial; lojas declaradas são marcadas como não verificadas.</p>
         </div>
-        <Link to="/lojas" className="btn btn-outline">Ver lojas <ArrowUpRight size={15} /></Link>
+        <Link to="/dashboard/lojas" className="btn btn-outline">Ver lojas <ArrowUpRight size={15} /></Link>
       </header>
       <div className="shops-toolbar panel">
         <label className="search-field wide"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar item…" aria-label="Buscar item" /></label>
@@ -40,7 +41,7 @@ export function MercadoPage() {
       {error && <ErrorBox message={error} onRetry={load} />}
       {loading && !data && <Loading />}
       {data && items.length === 0 && (
-        <EmptyState title="Nenhum item anunciado ainda." action={<Link to="/lojas/nova" className="btn btn-primary btn-small">Cadastrar loja</Link>}>
+        <EmptyState title="Nenhum item anunciado ainda." action={<Link to="/dashboard/lojas/nova" className="btn btn-primary btn-small">Cadastrar loja</Link>}>
           O mercado é construído com os itens das lojas registradas. Cadastre uma loja com itens e preços para começar.
         </EmptyState>
       )}
@@ -57,7 +58,7 @@ export function MercadoPage() {
                 const width = Math.max(4, ((it.p75 - it.p25) / span) * 100);
                 return (
                   <tr key={it.item + it.type}>
-                    <td><strong>{it.item_name}</strong><small className="muted"> · {it.listings} anúncio{it.listings === 1 ? "" : "s"}</small></td>
+                    <td><span className="mc-item-label"><MinecraftItemIcon item={it.item} name={it.item_name} size={26} /><span><strong>{it.item_name}</strong><small className="muted"> · {it.listings} anúncio{it.listings === 1 ? "" : "s"}</small></span></span></td>
                     <td><span className={`type-pill ${it.type}`}>{it.type === "buying" ? "Compra" : "Venda"}</span></td>
                     <td className="num mono"><strong>{fmtNum(it.median, 2)}</strong> <small className="muted">gold/item</small></td>
                     <td>

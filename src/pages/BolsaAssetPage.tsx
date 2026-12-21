@@ -6,6 +6,7 @@ import { useAuth } from "../auth";
 import { changeClass, fmtCompact, fmtDate, fmtInt, fmtNum, kindLabel, unitPrice } from "../format";
 import { CandlestickChart } from "../components/charts";
 import { ErrorBox, KindBadge, Loading, SectionHead } from "../components/ui";
+import { MinecraftItemIcon } from "../components/MinecraftItemIcon";
 
 const periods = [
   { key: "intraday", label: "Intradiário" },
@@ -69,7 +70,7 @@ export function BolsaAssetPage() {
 
   return (
     <div className="container page asset-page">
-      <Link to="/bolsa" className="back-link"><ArrowLeft size={15} /> Voltar para a Bolsa</Link>
+      <Link to="/dashboard/bolsa" className="back-link"><ArrowLeft size={15} /> Voltar para a Bolsa</Link>
 
       <header className="asset-header">
         <div>
@@ -89,7 +90,7 @@ export function BolsaAssetPage() {
               <Star size={15} fill={data.watchlisted ? "currentColor" : "none"} /> {data.watchlisted ? "Na watchlist" : "Watchlist"}
             </button>
           ) : (
-            <Link to="/entrar" className="btn btn-outline btn-small"><Star size={15} /> Entrar para watchlist</Link>
+            <Link to="/login" className="btn btn-outline btn-small"><Star size={15} /> Entrar para watchlist</Link>
           )}
         </div>
       </header>
@@ -130,7 +131,7 @@ export function BolsaAssetPage() {
             {isShop && !cov.verified && (
               <div className="inline-note warn"><Info size={14} /> Loja declarada manualmente: o índice usa os itens/estoque informados, não vendas confirmadas. Só lojas verificadas alimentam a atividade dos índices macro.</div>
             )}
-            <Link to="/metodologia" className="text-link">Metodologia completa <ArrowUpRight size={14} /></Link>
+            <Link to="/dashboard/metodologia" className="text-link">Metodologia completa <ArrowUpRight size={14} /></Link>
           </section>
 
           <section className="panel">
@@ -160,7 +161,7 @@ export function BolsaAssetPage() {
               <tbody>
                 {(data.shopItems || []).map((it: any, i: number) => (
                   <tr key={i}>
-                    <td><strong>{it.item_name || it.item}</strong></td>
+                    <td><span className="mc-item-label"><MinecraftItemIcon item={it.item} name={it.item_name} size={24} /><strong>{it.item_name || it.item}</strong></span></td>
                     <td>{it.type === "buying" ? "Compra" : "Venda"}</td>
                     <td className="num mono">{fmtNum(it.price, 2)}</td>
                     <td className="num mono">{fmtNum(it.amount, 0)}</td>

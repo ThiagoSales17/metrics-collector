@@ -1,4 +1,4 @@
-import { db, nowIso, transaction, ROOT } from "./db";
+import { db, insertMany, nowIso, transaction, ROOT } from "./db";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -212,89 +212,134 @@ export function updateMacroForSnapshot(snapshotId: number): void {
   if (!snap) return;
   const stats = db.query("SELECT * FROM server_stats WHERE snapshot_id = ?").get(snapshotId) as any;
   const metrics = snap.metrics_json ? JSON.parse(snap.metrics_json) : null;
+  const ts = snap.collected_at as string;
+  const now = nowIso();
+  const hasVerifiedOptIn = Number((db.query(
+    "SELECT COUNT(*) AS n FROM shops WHERE verification_status = 'verified' AND index_opt_in = 1 AND status = 'published'"
+  ).get() as any)?.n || 0) > 0;
+  const emptyCov = { shops: 0, trades: 0, revenue: 0, stockValue: 0, include: false };
 
   transaction(() => {
+    const baseRows = db.query(
+      "SELECT DISTINCT ON (asset_id) asset_id, dimensions_json FROM market_observations ORDER BY asset_id ASC, ts ASC"
+    ).all() as any[];
+    const baseMap = new Map<number, Dims>(baseRows.map((r) => [r.asset_id, JSON.parse(r.dimensions_json)]));
+    const obsRows: any[][] = [];
+    const newBaseIds: number[] = [];
+    const entityRows = db.query("SELECT * FROM market_assets WHERE kind IN ('nation','town')").all() as AssetRow[];
+    const entityMap = new Map<string, AssetRow>(entityRows.map((a) => [`${a.kind}:${a.ref_uuid}`, a]));
+    const entityAsset = (kind: "nation" | "town", ref: string, name: string, subtitle: string): AssetRow => {
+      const key = `${kind}:${ref}`;
+      let asset = entityMap.get(key);
+      if (!asset) {
+        asset = ensureEntityAsset(kind, ref, name, subtitle);
+        entityMap.set(key, asset);
+      } else if (asset.display_name !== name) {
+        db.query("UPDATE market_assets SET display_name = ?, subtitle = ? WHERE id = ?").run(name, subtitle, asset.id);
+        asset = { ...asset, display_name: name, subtitle };
+        entityMap.set(key, asset);
+      }
+      return asset;
+    };
+
+    const queueObservation = (asset: AssetRow, dimsInput: Dims, coverage: Record<string, unknown>, nComponents: number) => {
+      const dims = numberDims(dimsInput);
+      if (!Object.keys(dims).length) return;
+      const base = baseMap.get(asset.id);
+      let level: number | null;
+      if (!base) {
+        level = 100;
+        baseMap.set(asset.id, dims);
+        if (!newBaseIds.includes(asset.id)) newBaseIds.push(asset.id);
+      } else {
+        level = computeLevel(base, dims);
+      }
+      if (level == null || !Number.isFinite(level)) return;
+      obsRows.push([asset.id, ts, level, JSON.stringify(dims), JSON.stringify(coverage), nComponents, now]);
+    };
+
     // Global
     const global = ensureGlobalAsset();
-    // Global usa dimensões disponíveis tanto nos snapshots quanto na série intradiária real de 09–10/10.
     const globalDims: Dims = {
       capital: Number(metrics?.players?.total ?? 0),
       population: Number(metrics?.totalPlayersObserved ?? stats?.residents ?? 0),
       towns: Number(stats?.towns ?? 0)
     };
-    const gCov = verifiedShopRegionCoverage({ kind: "global" }, snap.collected_at);
+    const gCov = hasVerifiedOptIn ? verifiedShopRegionCoverage({ kind: "global" }, ts) : emptyCov;
     if (gCov.include) {
       globalDims.activity = gCov.revenue;
       if (gCov.stockValue > 0) globalDims.offer = gCov.stockValue;
     }
-    addObservation(global.id, snap.collected_at, globalDims, {
-      macro: true,
-      dimensions: Object.keys(globalDims),
-      verifiedShops: gCov.shops,
-      trades30d: gCov.trades,
-      activityIncluded: gCov.include
+    queueObservation(global, globalDims, {
+      macro: true, dimensions: Object.keys(globalDims), verifiedShops: gCov.shops,
+      trades30d: gCov.trades, activityIncluded: gCov.include
     }, Number(stats?.nations ?? 1));
 
-    // Nations
+    // Nações
     const nations = db.query("SELECT * FROM nations WHERE snapshot_id = ?").all(snapshotId) as any[];
     for (const n of nations) {
       if (Number(n.residents) < MIN_NATION_RESIDENTS) continue;
       const ref = n.uuid || `name:${n.name}`;
-      const asset = ensureEntityAsset("nation", ref, n.name, "Nação");
+      const asset = entityAsset("nation", ref, n.name, "Nação");
       const dims: Dims = {
         institutional: Number(n.balance) || 0,
         population: Number(n.residents) || 0,
         territory: Number(n.town_blocks) || 0
       };
-      const cov = verifiedShopRegionCoverage({ kind: "nation", name: n.name }, snap.collected_at);
+      const cov = hasVerifiedOptIn ? verifiedShopRegionCoverage({ kind: "nation", name: n.name }, ts) : emptyCov;
       if (cov.include) {
         dims.activity = cov.revenue;
         if (cov.stockValue > 0) dims.offer = cov.stockValue;
       }
-      addObservation(asset.id, snap.collected_at, dims, {
-        macro: true,
-        dimensions: Object.keys(dims),
-        residents: n.residents,
-        towns: n.towns,
-        verifiedShops: cov.shops,
-        trades30d: cov.trades,
-        activityIncluded: cov.include
+      queueObservation(asset, dims, {
+        macro: true, dimensions: Object.keys(dims), residents: n.residents, towns: n.towns,
+        verifiedShops: cov.shops, trades30d: cov.trades, activityIncluded: cov.include
       }, Number(n.towns) || 1);
     }
 
     // Towns
     const towns = db.query("SELECT * FROM towns WHERE snapshot_id = ?").all(snapshotId) as any[];
+    const optInTowns = new Set(
+      (db.query("SELECT DISTINCT town_name FROM shops WHERE town_name IS NOT NULL AND index_opt_in = 1 AND status = 'published'").all() as any[])
+        .map((r) => String(r.town_name))
+    );
     for (const t of towns) {
-      const hasOptInShop = db.query(
-        "SELECT 1 FROM shops WHERE town_name = ? AND index_opt_in = 1 AND status = 'published' LIMIT 1"
-      ).get(t.name);
-      if (Number(t.residents) < MIN_TOWN_RESIDENTS && !hasOptInShop) continue;
+      if (Number(t.residents) < MIN_TOWN_RESIDENTS && !optInTowns.has(String(t.name))) continue;
       const ref = t.uuid || `name:${t.name}`;
-      const asset = ensureEntityAsset("town", ref, t.name, t.nation_name || "Town");
+      const asset = entityAsset("town", ref, t.name, t.nation_name || "Town");
       const dims: Dims = {
         institutional: Number(t.balance) || 0,
         population: Number(t.residents) || 0,
         territory: Number(t.town_blocks) || 0
       };
-      const cov = verifiedShopRegionCoverage({ kind: "town", name: t.name }, snap.collected_at);
+      const cov = hasVerifiedOptIn ? verifiedShopRegionCoverage({ kind: "town", name: t.name }, ts) : emptyCov;
       if (cov.include) {
         dims.activity = cov.revenue;
         if (cov.stockValue > 0) dims.offer = cov.stockValue;
       }
-      addObservation(asset.id, snap.collected_at, dims, {
-        macro: true,
-        dimensions: Object.keys(dims),
-        residents: t.residents,
-        nation: t.nation_name,
-        verifiedShops: cov.shops,
-        trades30d: cov.trades,
-        activityIncluded: cov.include
+      queueObservation(asset, dims, {
+        macro: true, dimensions: Object.keys(dims), residents: t.residents, nation: t.nation_name,
+        verifiedShops: cov.shops, trades30d: cov.trades, activityIncluded: cov.include
       }, Number(t.residents) || 1);
     }
 
-    // Lojas opt-in: observação no timestamp do snapshot (série alinhada; dados declarados/sincronizados)
-    const shops = db.query("SELECT * FROM shops WHERE index_opt_in = 1 AND status != 'removed'").all() as any[];
-    for (const s of shops) refreshShopObservation(s.id, snap.collected_at);
+    if (obsRows.length) {
+      insertMany(
+        "market_observations",
+        ["asset_id", "ts", "level", "dimensions_json", "coverage_json", "n_components", "computed_at"],
+        obsRows,
+        " ON CONFLICT(asset_id, ts) DO UPDATE SET level = excluded.level, dimensions_json = excluded.dimensions_json, coverage_json = excluded.coverage_json, n_components = excluded.n_components, computed_at = excluded.computed_at",
+        150
+      );
+    }
+    if (newBaseIds.length) {
+      const ph = newBaseIds.map(() => "?").join(",");
+      db.query(`UPDATE market_assets SET base_at = ? WHERE id IN (${ph}) AND base_at IS NULL`).run(ts, ...newBaseIds);
+    }
+
+    // Lojas opt-in (normalmente poucas ou nenhuma)
+    const shops = db.query("SELECT id FROM shops WHERE index_opt_in = 1 AND status != 'removed'").all() as any[];
+    for (const s of shops) refreshShopObservation(s.id, ts);
   });
 }
 
@@ -381,20 +426,70 @@ export function rebuildBarsForAsset(assetId: number): void {
       cur.coverage = o.coverage_json;
     }
   }
-  const ins = db.prepare(
-    `INSERT INTO market_bars (asset_id, interval, bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json)
-     VALUES (?, '1h', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
-  );
+  const rows: any[][] = [];
   for (const [bucket, b] of [...buckets.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const end = new Date(new Date(bucket).getTime() + 3600_000).toISOString();
     const vol = volumeForAssetBucket(asset, bucket, end);
-    ins.run(asset.id, bucket, b.open, b.high, b.low, b.close, vol.gold, vol.units, vol.trades, b.n, b.coverage);
+    rows.push([asset.id, "1h", bucket, b.open, b.high, b.low, b.close, vol.gold, vol.units, vol.trades, 0, b.n, b.coverage]);
   }
+  insertMany(
+    "market_bars",
+    ["asset_id", "interval", "bucket_start", "open", "high", "low", "close", "volume_gold", "volume_units", "trade_count", "no_new_data", "n_components", "coverage_json"],
+    rows,
+    "",
+    200
+  );
 }
 
 export function rebuildAllBars(): void {
-  const assets = db.query("SELECT id FROM market_assets WHERE status = 'active'").all() as Array<{ id: number }>;
-  for (const a of assets) rebuildBarsForAsset(a.id);
+  const assets = db.query("SELECT id, kind FROM market_assets WHERE status = 'active'").all() as Array<{ id: number; kind: string }>;
+  const shopIds = assets.filter((a) => a.kind === "shop").map((a) => a.id);
+  const rows: any[][] = [];
+  const obs = db.query(
+    `SELECT o.asset_id, o.ts, o.level, o.n_components, o.coverage_json
+     FROM market_observations o JOIN market_assets a ON a.id = o.asset_id
+     WHERE a.status = 'active' AND a.kind <> 'shop' ORDER BY o.asset_id ASC, o.ts ASC`
+  ).all() as any[];
+  let currentId = -1;
+  let buckets = new Map<string, { open: number; high: number; low: number; close: number; n: number; coverage: string }>();
+  const flush = () => {
+    if (currentId < 0) return;
+    for (const [bucket, b] of [...buckets.entries()].sort(([a], [c]) => a.localeCompare(c))) {
+      rows.push([currentId, "1h", bucket, b.open, b.high, b.low, b.close, 0, 0, 0, 0, b.n, b.coverage]);
+    }
+  };
+  for (const o of obs) {
+    if (o.asset_id !== currentId) {
+      flush();
+      currentId = o.asset_id;
+      buckets = new Map();
+    }
+    const b = bucketHour(o.ts);
+    const cur = buckets.get(b);
+    if (!cur) {
+      buckets.set(b, { open: o.level, high: o.level, low: o.level, close: o.level, n: o.n_components, coverage: o.coverage_json });
+    } else {
+      cur.high = Math.max(cur.high, o.level);
+      cur.low = Math.min(cur.low, o.level);
+      cur.close = o.level;
+      cur.n = o.n_components;
+      cur.coverage = o.coverage_json;
+    }
+  }
+  flush();
+  transaction(() => {
+    db.query("DELETE FROM market_bars WHERE asset_id IN (SELECT id FROM market_assets WHERE status = 'active' AND kind <> 'shop')").run();
+    if (rows.length) {
+      insertMany(
+        "market_bars",
+        ["asset_id", "interval", "bucket_start", "open", "high", "low", "close", "volume_gold", "volume_units", "trade_count", "no_new_data", "n_components", "coverage_json"],
+        rows,
+        "",
+        250
+      );
+    }
+  });
+  for (const id of shopIds) rebuildBarsForAsset(id);
 }
 
 /**

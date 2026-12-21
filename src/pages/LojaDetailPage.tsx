@@ -5,6 +5,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtDate, fmtNum, fmtInt, timeAgo, unitPrice } from "../format";
 import { CopyCommand, EmptyState, ErrorBox, Loading, RatingSummary, RoutePanel, StarInput, Stars, VerifiedBadge } from "../components/ui";
+import { MinecraftItemIcon } from "../components/MinecraftItemIcon";
 
 const TAGS = ["achei o que procurava", "estoque em dia", "preço justo", "fácil de chegar", "atendimento bom"];
 
@@ -75,23 +76,28 @@ export function LojaDetailPage() {
 
   return (
     <div className="container page shop-detail-page">
-      <Link to="/lojas" className="back-link"><ArrowLeft size={15} /> Voltar para lojas</Link>
+      <Link to="/dashboard/lojas" className="back-link"><ArrowLeft size={15} /> Voltar para lojas</Link>
+
+      {shop.banner_url && <div className="shop-banner"><img src={shop.banner_url} alt={`Banner de ${shop.display_name}`} /></div>}
 
       <header className="shop-detail-header">
-        <div>
-          <div className="ticker-row">
-            <VerifiedBadge status={shop.verification_status} />
-            {shop.asset && <Link to={`/bolsa/${shop.asset.ticker}`} className="badge badge-kind kind-shop">Ativo na Bolsa · {shop.asset.ticker} <ArrowUpRight size={12} /></Link>}
+        <div className="shop-detail-identity">
+          {shop.icon_url && <img className="shop-icon shop-detail-icon" src={shop.icon_url} alt={`Ícone de ${shop.display_name}`} />}
+          <div>
+            <div className="ticker-row">
+              <VerifiedBadge status={shop.verification_status} />
+              {shop.asset && <Link to={`/dashboard/bolsa/${shop.asset.ticker}`} className="badge badge-kind kind-shop">Ativo na Bolsa · {shop.asset.ticker} <ArrowUpRight size={12} /></Link>}
+            </div>
+            <h1>{shop.display_name}</h1>
+            <p className="shop-detail-sub"><Store size={15} /> {shop.town_name || "Local não informado"}{shop.nation_name ? ` · ${shop.nation_name}` : ""} · atualizada {timeAgo(shop.updated_at)}</p>
+            <p className="shop-detail-desc">{shop.description || "Sem descrição informada."}</p>
           </div>
-          <h1>{shop.display_name}</h1>
-          <p className="shop-detail-sub"><Store size={15} /> {shop.town_name || "Local não informado"}{shop.nation_name ? ` · ${shop.nation_name}` : ""} · atualizada {timeAgo(shop.updated_at)}</p>
-          <p className="shop-detail-desc">{shop.description || "Sem descrição informada."}</p>
         </div>
         <div className="shop-header-side">
           {shop.rating.n > 0 ? (
             <div className="rating-inline"><strong>{shop.rating.raw.toFixed(1)}</strong><div><Stars value={shop.rating.raw} /><span className="muted small">{shop.rating.n} avaliação{shop.rating.n === 1 ? "" : "ões"}</span></div></div>
           ) : <span className="muted small">Sem avaliações ainda</span>}
-          {shop.isOwner && <Link to={`/lojas/${shop.slug}/editar`} className="btn btn-outline btn-small"><Edit3 size={14} /> Editar loja</Link>}
+          {shop.isOwner && <Link to={`/dashboard/lojas/${shop.slug}/editar`} className="btn btn-outline btn-small"><Edit3 size={14} /> Editar loja</Link>}
         </div>
       </header>
 
@@ -115,7 +121,7 @@ export function LojaDetailPage() {
                   <tbody>
                     {shop.items.map((it: any) => (
                       <tr key={it.id}>
-                        <td><strong>{it.item_name || it.item}</strong></td>
+                        <td><span className="mc-item-label"><MinecraftItemIcon item={it.item} name={it.item_name} size={26} /><strong>{it.item_name || it.item}</strong></span></td>
                         <td><span className={`type-pill ${it.type}`}>{it.type === "buying" ? "Compra" : "Venda"}</span></td>
                         <td className="num mono">{fmtNum(it.price, 2)}</td>
                         <td className="num mono">{fmtNum(it.amount, 0)}</td>
@@ -126,7 +132,7 @@ export function LojaDetailPage() {
                   </tbody>
                 </table>
               </div>
-            ) : <p className="muted">Nenhum item cadastrado.</p>}
+            ) : <p className="muted">Nenhum item sincronizado ainda. Lojas verificadas recebem os itens automaticamente pela API oficial; lojas manuais não possuem cadastro manual de itens.</p>}
           </section>
 
           <section className="reviews-section" id="avaliacoes">
@@ -152,7 +158,7 @@ export function LojaDetailPage() {
                 </div>
               </form>
             )}
-            {!user && <div className="panel login-to-review"><p>Entre para avaliar esta loja e usar a watchlist.</p><Link to="/entrar" className="btn btn-primary btn-small">Entrar</Link></div>}
+            {!user && <div className="panel login-to-review"><p>Entre para avaliar esta loja e usar a watchlist.</p><Link to="/login" className="btn btn-primary btn-small">Entrar</Link></div>}
             {user && shop.isOwner && <div className="panel inline-note"><MessageSquare size={15} /> Você é o dono desta loja: pode responder avaliações, mas não avaliar a própria loja.</div>}
 
             <div className="reviews-list">
