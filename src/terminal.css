@@ -1385,3 +1385,38 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .mc-item-label > span { min-width: 0; }
 .shop-items-preview .mc-item-label { max-width: 62%; }
 .shop-items-preview .mc-item-label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Tooltip dos gráficos de candles no tema escuro */
+.hero-market .candle-tooltip,
+.dash-chart-panel .candle-tooltip,
+.chart-shell.dark .candle-tooltip,
+.bolsa-hero-card .candle-tooltip {
+  background: #0b0b0b;
+  color: var(--tv-text-strong);
+  border: 1px solid var(--tv-border-strong);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
+}
+.hero-market .candle-tooltip strong,
+.dash-chart-panel .candle-tooltip strong,
+.chart-shell.dark .candle-tooltip strong,
+.bolsa-hero-card .candle-tooltip strong { color: var(--tv-muted); }
+.hero-market .candle-tooltip .tooltip-grid span,
+.dash-chart-panel .candle-tooltip .tooltip-grid span,
+.chart-shell.dark .candle-tooltip .tooltip-grid span,
+.bolsa-hero-card .candle-tooltip .tooltip-grid span { color: var(--tv-muted); }
+.hero-market .candle-tooltip .tooltip-grid b,
+.dash-chart-panel .candle-tooltip .tooltip-grid b,
+.chart-shell.dark .candle-tooltip .tooltip-grid b,
+.bolsa-hero-card .candle-tooltip .tooltip-grid b { color: var(--tv-text-strong); }
+.hero-market .candle-tooltip .up,
+.dash-chart-panel .candle-tooltip .up,
+.chart-shell.dark .candle-tooltip .up,
+.bolsa-hero-card .candle-tooltip .up { color: var(--tv-up); }
+.hero-market .candle-tooltip .down,
+.dash-chart-panel .candle-tooltip .down,
+.chart-shell.dark .candle-tooltip .down,
+.bolsa-hero-card .candle-tooltip .down { color: var(--tv-down); }
+.hero-market .candle-tooltip small,
+.dash-chart-panel .candle-tooltip small,
+.chart-shell.dark .candle-tooltip small,
+.bolsa-hero-card .candle-tooltip small { color: var(--tv-muted); }
