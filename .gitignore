@@ -9,3 +9,5 @@ data/.key_secret
 .env*
 server/lib/bundle/
 server/lib/libpq.so.5
+
+supabase/.temp/
