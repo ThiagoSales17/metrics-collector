@@ -119,13 +119,11 @@ export function RoutePanel({ shop }: { shop: { town_name?: string | null; nation
           <div className="route-command">
             <span className="label">Comando de TP</span>
             <CopyCommand command={shop.tp.primary} />
-            <p className="route-condition">{shop.tp.condition} O TP leva ao spawn, não à porta da loja.</p>
           </div>
           {shop.tp.alternative && (
             <div className="route-command alt">
               <span className="label">Alternativa</span>
               <CopyCommand command={shop.tp.alternative} />
-              <p className="route-condition">{shop.tp.alternativeCondition}</p>
             </div>
           )}
         </div>
@@ -135,7 +133,6 @@ export function RoutePanel({ shop }: { shop: { town_name?: string | null; nation
       {shop.route_note && <p className="route-note">{shop.route_note}</p>}
       <div className="route-actions">
         {mapUrl && <a className="btn btn-outline btn-small" href={mapUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Abrir no mapa do EarthMC</a>}
-        <span className="muted small">O EarthMC não tem <code>/tp x y z</code>. Use o spawn e caminhe até as coordenadas.</span>
       </div>
     </section>
   );

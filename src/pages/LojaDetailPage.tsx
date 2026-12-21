@@ -106,10 +106,11 @@ export function LojaDetailPage() {
         <div className="shop-detail-identity">
           {shop.icon_url && <img className="shop-icon shop-detail-icon" src={shop.icon_url} alt={`Ícone de ${shop.display_name}`} />}
           <div>
-            <div className="ticker-row">
-              <VerifiedBadge status={shop.verification_status} />
-              {shop.asset && <Link to={`/dashboard/bolsa/${shop.asset.ticker}`} className="badge badge-kind kind-shop">Ativo na Bolsa · {shop.asset.ticker} <ArrowUpRight size={12} /></Link>}
-            </div>
+            {shop.asset && (
+              <div className="ticker-row">
+                <Link to={`/dashboard/bolsa/${shop.asset.ticker}`} className="badge badge-kind kind-shop">Ativo na Bolsa · {shop.asset.ticker} <ArrowUpRight size={12} /></Link>
+              </div>
+            )}
             <h1>{shop.display_name}</h1>
             <p className="shop-detail-sub"><Store size={15} /> {shop.town_name || "Local não informado"}{shop.nation_name ? ` · ${shop.nation_name}` : ""} · atualizada {timeAgo(shop.updated_at)}</p>
             <p className="shop-detail-desc">{shop.description || "Sem descrição informada."}</p>
@@ -125,9 +126,6 @@ export function LojaDetailPage() {
 
       {shop.verification_status !== "verified" && (
         <div className="notice-strip warn"><ShieldCheck size={15} /><span>Loja <strong>não verificada</strong>: ainda não passou pela verificação manual da administração do site. Coordenadas, preços e estoque podem estar desatualizados — confirme no jogo antes de negociar.</span></div>
-      )}
-      {shop.verification_status === "verified" && (
-        <div className="verified-strip"><ShieldCheck size={15} /><span>Verificada manualmente pela administração do site{shop.verified_by_name ? ` (${shop.verified_by_name})` : ""}{shop.verified_at ? ` em ${fmtDate(shop.verified_at, true)}` : ""}. O selo indica que a loja foi conferida pela administração, não qualidade ou preço justo.</span></div>
       )}
       {user?.isAdmin && (
         <div className="panel admin-verify-panel">
