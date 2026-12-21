@@ -55,6 +55,8 @@ function parsePeriod(period: string | null): { ms: number; label: string } | nul
     case "7d": return { ms: 7 * 86400_000, label: "7d" };
     case "30d": return { ms: 30 * 86400_000, label: "30d" };
     case "90d": return { ms: 90 * 86400_000, label: "90d" };
+    case "intraday":
+      return null;
     case "all":
     case null:
     case "":
@@ -64,7 +66,7 @@ function parsePeriod(period: string | null): { ms: number; label: string } | nul
 }
 
 function fmtPeriod(period: string | null) {
-  return period && ["24h", "7d", "30d", "90d", "all"].includes(period) ? period : "all";
+  return period && ["24h", "7d", "30d", "90d", "intraday", "all"].includes(period) ? period : "all";
 }
 
 // ---------- Overview / rankings / explorer ----------
@@ -193,6 +195,10 @@ function explorerHandler(url: URL) {
 function assetBars(assetId: number, period: string | null) {
   const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(assetId) as any[];
   if (!all.length) return { bars: [], anchor: null as string | null };
+  if (period === "intraday") {
+    const intraday = all.filter((b) => String(b.coverage_json || "").includes("history_intraday"));
+    if (intraday.length) return { bars: intraday, anchor: intraday[intraday.length - 1].bucket_start as string };
+  }
   const anchor = all[all.length - 1].bucket_start as string;
   const p = parsePeriod(period);
   const start = p ? new Date(new Date(anchor).getTime() - p.ms).toISOString() : null;
@@ -339,7 +345,8 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
   const barsInfo = assetBars(asset.id, period);
   const latest = obs[obs.length - 1] || null;
   const prev = obs[obs.length - 2] || null;
-  const p = parsePeriod(period);
+  const intradayObs = period === "intraday" ? obs.filter((o) => String(o.coverage_json || "").includes("history_intraday")) : [];
+  const focus = intradayObs.length ? intradayObs[intradayObs.length - 1] : latest;
   let changePct = 0;
   let changeFrom: string | null = null;
   if (barsInfo.bars.length >= 2) {
@@ -347,8 +354,8 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
     const last = barsInfo.bars[barsInfo.bars.length - 1];
     changePct = first.close > 0 ? ((last.close / first.close) - 1) * 100 : 0;
     changeFrom = first.bucket_start;
-  } else if (latest && prev && prev.level > 0) {
-    changePct = ((latest.level / prev.level) - 1) * 100;
+  } else if (focus && prev && prev.level > 0) {
+    changePct = ((focus.level / prev.level) - 1) * 100;
     changeFrom = prev.ts;
   }
   let shopItems: any[] = [];
@@ -370,18 +377,18 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
   return {
     asset,
     period,
-    level: latest?.level ?? null,
-    ts: latest?.ts ?? null,
+    level: focus?.level ?? null,
+    ts: focus?.ts ?? null,
     changePct: Math.round(changePct * 100) / 100,
     changeFrom,
-    coverage: latest ? JSON.parse(latest.coverage_json || "{}") : {},
-    dimensions: latest ? JSON.parse(latest.dimensions_json || "{}") : {},
+    coverage: focus ? JSON.parse(focus.coverage_json || "{}") : {},
+    dimensions: focus ? JSON.parse(focus.dimensions_json || "{}") : {},
     bars: barsInfo.bars,
     observations: obs.map((o) => ({ ts: o.ts, level: o.level })),
     shopItems,
     topComponents,
     watchlisted: watch,
-    hasHistory: obs.length > 1
+    hasHistory: (intradayObs.length ? intradayObs.length : obs.length) > 1
   };
 }
 

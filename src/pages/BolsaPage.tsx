@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, Info, Minus, Search, Star, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -15,6 +15,7 @@ const scopes = [
   { key: "shop", label: "Lojas" }
 ];
 const periods = [
+  { key: "intraday", label: "Intradiário" },
   { key: "24h", label: "24h" },
   { key: "7d", label: "7d" },
   { key: "30d", label: "30d" },
@@ -51,8 +52,12 @@ function MoverList({ title, items, tone }: { title: string; items: any[]; tone: 
 
 export function BolsaPage() {
   const { user } = useAuth();
-  const [scope, setScope] = useState("all");
-  const [period, setPeriod] = useState("all");
+  const [searchParams] = useSearchParams();
+  const requestedScope = searchParams.get("scope");
+  const initialScope = requestedScope && ["all", "global", "nation", "town", "shop"].includes(requestedScope) ? requestedScope : "all";
+  const [scope, setScope] = useState(initialScope);
+  const [chartPeriod, setChartPeriod] = useState("intraday");
+  const [etgChart, setEtgChart] = useState<any>(null);
   const [sort, setSort] = useState("change");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -63,13 +68,16 @@ export function BolsaPage() {
   const load = async () => {
     setLoading(true); setError(null);
     try {
-      const params = new URLSearchParams({ scope, period, sort, page: String(page), perPage: "24" });
+      const params = new URLSearchParams({ scope, period: "all", sort, page: String(page), perPage: "24" });
       if (q.trim()) params.set("q", q.trim());
       setData(await api(`/api/bolsa/overview?${params}`));
     } catch (e) { setError(e instanceof Error ? e.message : "Erro"); }
     finally { setLoading(false); }
   };
-  useEffect(() => { load(); }, [scope, period, sort, page]);
+  useEffect(() => { load(); }, [scope, sort, page]);
+  useEffect(() => {
+    api(`/api/bolsa/assets/ETG?period=${chartPeriod}`).then(setEtgChart).catch(() => {});
+  }, [chartPeriod]);
   useEffect(() => { const t = setTimeout(() => { setPage(1); load(); }, 350); return () => clearTimeout(t); }, [q]);
 
   async function toggleWatch(ticker: string, current: boolean) {
@@ -80,7 +88,7 @@ export function BolsaPage() {
     } catch {}
   }
 
-  const g = data?.global;
+  const g = etgChart || data?.global;
   const breadth = data?.breadth || { up: 0, down: 0, flat: 0, total: 0 };
   const total = breadth.total || 0;
   const pctUp = total ? (breadth.up / total) * 100 : 0;
@@ -133,12 +141,12 @@ export function BolsaPage() {
           <div className="dash-chart-head">
             <div>
               <div className="ticker-row"><span className="ticker">ETG</span><KindBadge kind="global" /></div>
-              <h2 id="etg-dash-title">{g?.name || "Índice Global"}</h2>
+              <h2 id="etg-dash-title">{g?.asset?.display_name || g?.name || "Índice Global"}</h2>
             </div>
             <div className="dash-chart-controls">
               <div className="segmented dark" aria-label="Período do gráfico">
                 {periods.map((p) => (
-                  <button key={p.key} type="button" className={period === p.key ? "active" : ""} onClick={() => { setPeriod(p.key); setPage(1); }}>{p.label}</button>
+                  <button key={p.key} type="button" className={chartPeriod === p.key ? "active" : ""} onClick={() => setChartPeriod(p.key)}>{p.label}</button>
                 ))}
               </div>
               {g && <div className="dash-chart-level"><strong>{fmtNum(g.level, 2)}</strong><span className={changeClass(g.changePct)}>{g.changePct >= 0 ? "+" : ""}{fmtNum(g.changePct, 2)}%</span></div>}
@@ -146,7 +154,7 @@ export function BolsaPage() {
           </div>
           <CandlestickChart bars={g?.bars || []} height={370} emptyLabel="Índice Global sem observações." />
           <div className="dash-chart-foot">
-            <span>Base 100 em {fmtDate(g?.bars?.[0]?.bucket_start)} · {g?.bars?.length || 0} barras reais · {g?.coverage?.dimensions?.join(" · ") || "macro"}</span>
+            <span>{chartPeriod === "intraday" ? "Série intradiária real · coletas a cada 15–35 min em 09–10/10/2026" : `Base 100 em ${fmtDate(g?.bars?.[0]?.bucket_start)}`} · {g?.bars?.length || 0} barras reais</span>
             <Link to="/bolsa/ETG" className="text-link light">Abrir ativo ETG <ArrowUpRight size={14} /></Link>
           </div>
         </section>
@@ -220,7 +228,7 @@ export function BolsaPage() {
         <SectionHead
           kicker="Board de ativos"
           title={scope === "shop" ? "Lojas na Bolsa" : scope === "global" ? "Índice Global" : "Ativos por escopo"}
-          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · variação contra a observação anterior disponível · período: ${periods.find((p) => p.key === period)?.label}`}
+          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · variação contra a observação anterior disponível · bases pequenas podem ter variações extremas`}
         />
         {loading && data && <div className="inline-loading"><span className="spinner" /> Atualizando board…</div>}
         {!loading && data?.items?.length === 0 && (

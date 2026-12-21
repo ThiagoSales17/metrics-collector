@@ -2,11 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { db, initDb, ROOT } from "../server/db";
 import { importSnapshot } from "../server/importSnapshots";
-import { rebuildAllBars, updateMacroForSnapshot } from "../server/bolsa";
+import { importGlobalHistory, rebuildAllBars, updateMacroForSnapshot } from "../server/bolsa";
 
 initDb();
 const seedDir = join(ROOT, "data", "seed");
-const files = readdirSync(seedDir).filter((f) => f.endsWith(".json")).sort();
+const files = readdirSync(seedDir).filter((f) => f.endsWith(".json") && !f.startsWith("global-history")).sort();
 
 console.log(`Importando ${files.length} snapshots de ${seedDir}...`);
 for (const file of files) {
@@ -20,6 +20,7 @@ for (const file of files) {
   }
 }
 
+importGlobalHistory();
 rebuildAllBars();
 
 const counts = db.query(

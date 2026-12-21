@@ -59,7 +59,7 @@ export function MetodologiaPage() {
             <p>Se uma dimensão não tem base positiva ou cobertura suficiente, ela fica de fora e o peso é redistribuído. Cada observação guarda as dimensões usadas, a cobertura e a versão da metodologia.</p>
             <h3>Dimensões</h3>
             <ul>
-              <li><strong>Global:</strong> capital observado (jogadores + towns + nações), população e território. Atividade registrada e oferta em estoque entram quando há lojas verificadas opt-in com cobertura mínima.</li>
+              <li><strong>Global:</strong> capital dos jogadores (Σ saldos virtuais observados), população observada e número de towns. O seed inclui a série intradiária real de 09–10/10 (coletas a cada 15–35 min) para candles OHLC; os snapshots semanais entram nas datas reais. Atividade registrada e oferta em estoque entram quando há lojas verificadas opt-in com cobertura mínima.</li>
               <li><strong>Nação e Town:</strong> cofre institucional, população e território; atividade/oferta das lojas verificadas opt-in da região quando há cobertura.</li>
               <li><strong>Loja:</strong> estoque ofertado, unidades em estoque e anúncios ativos; lojas verificadas também usam receita rastreada, unidades e transações dos últimos 30 dias.</li>
             </ul>

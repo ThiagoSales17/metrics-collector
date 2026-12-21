@@ -1,4 +1,6 @@
-import { db, nowIso, transaction } from "./db";
+import { db, nowIso, transaction, ROOT } from "./db";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 export type AssetRow = {
   id: number;
@@ -214,10 +216,11 @@ export function updateMacroForSnapshot(snapshotId: number): void {
   transaction(() => {
     // Global
     const global = ensureGlobalAsset();
+    // Global usa dimensões disponíveis tanto nos snapshots quanto na série intradiária real de 09–10/10.
     const globalDims: Dims = {
-      capital: Number(metrics?.totalGold ?? 0),
-      population: Number(stats?.residents ?? 0),
-      territory: Number(stats?.town_blocks ?? 0)
+      capital: Number(metrics?.players?.total ?? 0),
+      population: Number(metrics?.totalPlayersObserved ?? stats?.residents ?? 0),
+      towns: Number(stats?.towns ?? 0)
     };
     const gCov = verifiedShopRegionCoverage({ kind: "global" }, snap.collected_at);
     if (gCov.include) {
@@ -392,6 +395,67 @@ export function rebuildBarsForAsset(assetId: number): void {
 export function rebuildAllBars(): void {
   const assets = db.query("SELECT id FROM market_assets WHERE status = 'active'").all() as Array<{ id: number }>;
   for (const a of assets) rebuildBarsForAsset(a.id);
+}
+
+/**
+ * Importa a série intradiária real de 09–10/10 (coletas a cada ~15–35 min do protótipo
+ * earthmc-economy) para o ativo Global ETG. É o que permite candles OHLC reais no seed.
+ */
+export function importGlobalHistory(): void {
+  const file = join(ROOT, "data", "seed", "global-history.json");
+  if (!existsSync(file)) return;
+  const raw = JSON.parse(readFileSync(file, "utf8")) as Array<any>;
+  if (!Array.isArray(raw) || !raw.length) return;
+  const global = ensureGlobalAsset();
+  transaction(() => {
+    db.query("DELETE FROM market_observations WHERE asset_id = ?").run(global.id);
+    db.query("DELETE FROM market_bars WHERE asset_id = ?").run(global.id);
+    db.query("UPDATE market_assets SET base_at = NULL WHERE id = ?").run(global.id);
+    const points = raw
+      .map((h) => ({ ts: new Date(h.fetchedAt || h.ts).toISOString(), h }))
+      .filter((p) => Number.isFinite(new Date(p.ts).getTime()))
+      .sort((a, b) => a.ts.localeCompare(b.ts));
+    for (const { ts, h } of points) {
+      const dims: Dims = {
+        capital: Number(h.totalWealth ?? 0),
+        population: Number(h.players ?? 0),
+        towns: Number(h.towns ?? 0)
+      };
+      if (!(dims.capital > 0) || !(dims.population > 0) || !(dims.towns > 0)) continue;
+      addObservation(global.id, ts, dims, {
+        macro: true,
+        dimensions: Object.keys(dims),
+        source: "history_intraday",
+        verifiedShops: 0,
+        trades30d: 0,
+        activityIncluded: false
+      }, Number(h.nations ?? 1));
+    }
+    // Reaplica as observações dos snapshots semanais sobre a mesma base do histórico.
+    const snaps = db.query("SELECT * FROM snapshots ORDER BY collected_at ASC").all() as any[];
+    for (const snap of snaps) {
+      const stats = db.query("SELECT * FROM server_stats WHERE snapshot_id = ?").get(snap.id) as any;
+      const metrics = snap.metrics_json ? JSON.parse(snap.metrics_json) : null;
+      const dims: Dims = {
+        capital: Number(metrics?.players?.total ?? 0),
+        population: Number(metrics?.totalPlayersObserved ?? stats?.residents ?? 0),
+        towns: Number(stats?.towns ?? 0)
+      };
+      const cov = verifiedShopRegionCoverage({ kind: "global" }, snap.collected_at);
+      if (cov.include) {
+        dims.activity = cov.revenue;
+        if (cov.stockValue > 0) dims.offer = cov.stockValue;
+      }
+      addObservation(global.id, snap.collected_at, dims, {
+        macro: true,
+        dimensions: Object.keys(dims),
+        verifiedShops: cov.shops,
+        trades30d: cov.trades,
+        activityIncluded: cov.include
+      }, Number(stats?.nations ?? 1));
+    }
+  });
+  rebuildBarsForAsset(global.id);
 }
 
 /** Recalcula tudo a partir dos snapshots existentes (idempotente). */

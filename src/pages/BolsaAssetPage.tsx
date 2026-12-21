@@ -8,6 +8,7 @@ import { CandlestickChart } from "../components/charts";
 import { ErrorBox, KindBadge, Loading, SectionHead } from "../components/ui";
 
 const periods = [
+  { key: "intraday", label: "Intradiário" },
   { key: "24h", label: "24h" },
   { key: "7d", label: "7d" },
   { key: "30d", label: "30d" },
@@ -20,6 +21,7 @@ const dimLabels: Record<string, string> = {
   institutional: "Cofre institucional (gold)",
   population: "População (residentes)",
   territory: "Território (townblocks)",
+  towns: "Número de towns",
   activity: "Receita rastreada 30d (gold)",
   offer: "Oferta em estoque (gold)",
   inventory: "Estoque ofertado (gold)",
@@ -33,7 +35,8 @@ const dimLabels: Record<string, string> = {
 export function BolsaAssetPage() {
   const { ticker = "" } = useParams();
   const { user } = useAuth();
-  const [period, setPeriod] = useState("all");
+  const isEtg = ticker.toUpperCase() === "ETG";
+  const [period, setPeriod] = useState(isEtg ? "intraday" : "all");
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +47,7 @@ export function BolsaAssetPage() {
     catch (e) { setError(e instanceof Error ? e.message : "Erro"); }
     finally { setLoading(false); }
   };
+  useEffect(() => { setPeriod(ticker.toUpperCase() === "ETG" ? "intraday" : "all"); }, [ticker]);
   useEffect(() => { load(); }, [ticker, period]);
 
   async function toggleWatch() {
@@ -98,7 +102,7 @@ export function BolsaAssetPage() {
               <span className="panel-note light">{data.bars.length} barra{data.bars.length === 1 ? "" : "s"} · pontos do índice</span>
             </div>
             <div className="segmented dark" aria-label="Período do gráfico">
-              {periods.map((p) => (
+              {periods.filter((p) => p.key !== "intraday" || isEtg).map((p) => (
                 <button key={p.key} type="button" className={period === p.key ? "active" : ""} onClick={() => setPeriod(p.key)}>{p.label}</button>
               ))}
             </div>

@@ -72,6 +72,16 @@ export function Layout() {
       </main>
 
       <footer className="site-footer">
+        <div className="container footer-cta">
+          <div>
+            <span className="eyebrow light">Mercado aberto</span>
+            <h2>Olhe os números.<br /><em>Depois olhe o mercado.</em></h2>
+          </div>
+          <div className="footer-cta-actions">
+            <Link to="/bolsa" className="btn btn-light">Abrir dashboard da Bolsa</Link>
+            <Link to="/lojas" className="btn footer-ghost">Explorar lojas</Link>
+          </div>
+        </div>
         <div className="container footer-grid">
           <div>
             <div className="footer-brand">
