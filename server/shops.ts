@@ -66,9 +66,12 @@ function decorateShop(row: any, viewerId?: number | null) {
     index_opt_in: Boolean(row.index_opt_in),
     items,
     itemCount: items.length,
-    topItems: items.filter((i) => i.type === "selling").slice(0, 3),
+    topItems: items.slice(0, 4),
     rating,
     tp: tpForShop(row),
+    verified_by_name: row.verified_by_user_id
+      ? ((db.query("SELECT name FROM users WHERE id = ?").get(row.verified_by_user_id) as { name?: string } | null)?.name ?? null)
+      : null,
     isOwner,
     asset: db.query("SELECT ticker, slug, status FROM market_assets WHERE kind = 'shop' AND shop_id = ?").get(row.id) ?? null
   };
@@ -183,7 +186,7 @@ function cleanImageUrl(input: any): string | null {
 export function createManualShop(userId: number, input: any) {
   const displayName = String(input.display_name || "").trim().slice(0, 80);
   if (displayName.length < 3) throw new Error("Informe um nome para a loja (mínimo 3 caracteres).");
-  if (input.index_opt_in) throw new Error("Participação na Bolsa exige loja verificada sincronizada pela API oficial.");
+  if (input.index_opt_in) throw new Error("A participação na Bolsa é liberada após a verificação manual da loja pela administração do site.");
   const items = normalizeItems(input.items);
   const x = input.x === "" || input.x == null ? null : Number(input.x);
   const y = input.y === "" || input.y == null ? null : Number(input.y);
@@ -240,14 +243,18 @@ export function updateShop(shopId: number, userId: number, input: any) {
   if ((x != null && !Number.isFinite(x)) || (z != null && !Number.isFinite(z))) throw new Error("Coordenadas inválidas.");
   const directoryPublished = input.directory_published !== undefined ? (input.directory_published ? 1 : 0) : shop.directory_published;
   const indexOptIn = input.index_opt_in !== undefined ? (input.index_opt_in ? 1 : 0) : shop.index_opt_in;
-  if (indexOptIn && shop.source !== "earthmc_api") {
-    throw new Error("Participação na Bolsa exige loja verificada sincronizada pela API oficial.");
-  }
   const bannerUrl = input.banner_url !== undefined ? cleanImageUrl(input.banner_url) : shop.banner_url;
   const iconUrl = input.icon_url !== undefined ? cleanImageUrl(input.icon_url) : shop.icon_url;
   const items = input.items !== undefined ? normalizeItems(input.items) : null;
   if (shop.source === "earthmc_api" && items) {
-    throw new Error("Os itens de uma loja verificada vêm da API oficial e não podem ser editados manualmente.");
+    throw new Error("Os itens de uma loja sincronizada pela API oficial não podem ser editados manualmente.");
+  }
+  if (indexOptIn && shop.verification_status !== "verified") {
+    throw new Error("Participação na Bolsa exige loja verificada pela administração do site.");
+  }
+  if (indexOptIn) {
+    const finalItems = items ?? (db.query("SELECT * FROM shop_items WHERE shop_id = ?").all(shopId) as any[]);
+    if (!finalItems.length) throw new Error("Para participar da Bolsa, a loja precisa ter pelo menos um item cadastrado ou sincronizado.");
   }
   transaction(() => {
     db.query(
@@ -281,6 +288,24 @@ export function updateShop(shopId: number, userId: number, input: any) {
     ensureShopAsset(shopId);
   }
   return getOwnedShops(userId).find((s: any) => s.id === shopId) ?? null;
+}
+
+export function setShopVerification(shopId: number, adminUserId: number, verified: boolean, note?: string) {
+  const shop = db.query("SELECT * FROM shops WHERE id = ?").get(shopId) as any;
+  if (!shop) throw new Error("Loja não encontrada.");
+  const now = nowIso();
+  db.query(
+    `UPDATE shops SET verification_status = ?, verified_at = ?, verified_by_user_id = ?, verification_method = ?, verification_note = ?, updated_at = ? WHERE id = ?`
+  ).run(
+    verified ? "verified" : "unverified",
+    verified ? now : null,
+    verified ? adminUserId : null,
+    verified ? "admin_manual" : null,
+    verified ? (String(note || "").trim().slice(0, 300) || null) : null,
+    now,
+    shopId
+  );
+  return getPublicShopById(shopId, adminUserId);
 }
 
 export function setShopVisibility(shopId: number, userId: number, input: { directory_published?: boolean; index_opt_in?: boolean }) {

@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, MapPin, Plus, Search, ShieldCheck, Store } from "lucide-react";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { fmtDate, fmtNum, timeAgo, unitPrice } from "../format";
 import { EmptyState, ErrorBox, Loading, Stars, VerifiedBadge } from "../components/ui";
 import { MinecraftItemIcon } from "../components/MinecraftItemIcon";
 
 export function LojasPage() {
+  const { user } = useAuth();
   const [q, setQ] = useState("");
   const [verification, setVerification] = useState("all");
   const [sort, setSort] = useState("verified");
@@ -14,6 +16,8 @@ export function LojasPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [adminBusy, setAdminBusy] = useState<string | null>(null);
+  const [adminMsg, setAdminMsg] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true); setError(null);
@@ -27,13 +31,22 @@ export function LojasPage() {
   useEffect(() => { load(); }, [verification, sort, page]);
   useEffect(() => { const t = setTimeout(() => { setPage(1); load(); }, 350); return () => clearTimeout(t); }, [q]);
 
+  async function adminVerify(shop: any, verified: boolean) {
+    setAdminBusy(shop.slug); setAdminMsg(null);
+    try {
+      await api(`/api/admin/shops/${encodeURIComponent(shop.slug)}/verify`, { method: "POST", json: { verified } });
+      await load();
+    } catch (e) { setAdminMsg(e instanceof Error ? e.message : "Erro ao atualizar verificação"); }
+    finally { setAdminBusy(null); }
+  }
+
   return (
     <div className="container page shops-page">
       <header className="page-header shops-header">
         <div>
           <span className="eyebrow"><Store size={14} /> Diretório público</span>
           <h1>Lojas do EarthMC,<br /><em>com selo, rota e reputação.</em></h1>
-          <p className="page-lede">Encontre lojas por item, town ou nação. Veja o comando de TP disponível, coordenadas e avaliações da comunidade. Lojas verificadas têm propriedade e dados confirmados via API oficial; não verificadas são cadastros da comunidade.</p>
+          <p className="page-lede">Encontre lojas por item, town ou nação. Veja os itens anunciados, o comando de TP disponível, coordenadas e avaliações da comunidade. Todas as lojas publicadas expõem seus itens; o selo Verificada indica conferência manual feita pela administração do site.</p>
         </div>
         <Link to="/dashboard/lojas/nova" className="btn btn-primary"><Plus size={16} /> Cadastrar minha loja</Link>
       </header>
@@ -55,9 +68,10 @@ export function LojasPage() {
       </div>
 
       <div className="shops-legend">
-        <span><span className="badge badge-verified badge-small"><ShieldCheck size={12} /> Verificada</span> propriedade e dados confirmados pela API oficial; não é atestado de qualidade.</span>
-        <span><span className="badge badge-unverified badge-small">Não verificada</span> dados enviados pela comunidade; confirme no jogo.</span>
+        <span><span className="badge badge-verified badge-small"><ShieldCheck size={12} /> Verificada</span> loja conferida manualmente pela administração do site; não é atestado de qualidade.</span>
+        <span><span className="badge badge-unverified badge-small">Não verificada</span> ainda não conferida pela administração; os itens continuam visíveis, mas confirme no jogo.</span>
       </div>
+      {user?.isAdmin && <div className="inline-note"><ShieldCheck size={14} /> Modo administrador: você pode verificar ou remover a verificação manual das lojas pelos botões nos cards. {adminMsg && <strong>· {adminMsg}</strong>}</div>}
 
       {error && <ErrorBox message={error} onRetry={load} />}
       {loading && !data && <Loading label="Carregando lojas…" />}
@@ -97,6 +111,11 @@ export function LojasPage() {
                 </div>
                 <div className="shop-card-actions">
                   <Link to={`/dashboard/lojas/${shop.slug}`} className="btn btn-outline btn-small">Ver loja e como chegar <ArrowUpRight size={14} /></Link>
+                  {user?.isAdmin && (
+                    <button type="button" className="btn btn-primary btn-small" disabled={adminBusy === shop.slug} onClick={() => adminVerify(shop, shop.verification_status !== "verified")}>
+                      {shop.verification_status === "verified" ? "Remover verificação" : "Verificar loja"}
+                    </button>
+                  )}
                 </div>
               </article>
             ))}

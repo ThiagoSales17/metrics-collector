@@ -60,7 +60,7 @@ export function MinhaLojaPage() {
     finally { setBusy(null); }
   }
   async function revoke(id: number) {
-    if (!confirm("Desconectar esta API key? As lojas verificadas desta conexão deixam de ser verificadas e saem da Bolsa.")) return;
+    if (!confirm("Desconectar esta API key? As lojas desta conexão saem do diretório e da Bolsa; a verificação manual permanece registrada.")) return;
     try { const res = await api<any>(`/api/connections/${id}`, { method: "DELETE" }); setConnections(res.connections || []); await load(); }
     catch (e) { setConnMessage({ type: "error", text: e instanceof Error ? e.message : "Erro" }); }
   }
@@ -81,7 +81,7 @@ export function MinhaLojaPage() {
   if (authLoading) return <div className="container page"><Loading /></div>;
   if (!user) return (
     <div className="container page narrow">
-      <div className="panel auth-gate"><h1>Entre para gerenciar suas lojas</h1><p>Conecte sua API key do EarthMC para sincronizar lojas verificadas, ou cadastre uma loja manual não verificada.</p><Link to="/login" className="btn btn-primary">Entrar ou criar conta</Link></div>
+      <div className="panel auth-gate"><h1>Entre para gerenciar suas lojas</h1><p>Conecte sua API key do EarthMC para sincronizar lojas e itens automaticamente, ou cadastre uma loja manual.</p><Link to="/login" className="btn btn-primary">Entrar ou criar conta</Link></div>
     </div>
   );
   if (loading) return <div className="container page"><Loading label="Carregando seu painel…" /></div>;
@@ -101,7 +101,7 @@ export function MinhaLojaPage() {
 
       <div className="owner-grid">
         <section className="panel connect-panel">
-          <div className="panel-head"><div><h3><KeyRound size={17} /> Conexão EarthMC (API key)</h3><span className="panel-note">Opcional. Necessária para o selo Verificada e para vendas reais na Bolsa.</span></div></div>
+          <div className="panel-head"><div><h3><KeyRound size={17} /> Conexão EarthMC (API key)</h3><span className="panel-note">Opcional. Sincroniza lojas e itens automaticamente; o selo Verificada é concedido manualmente pela administração do site.</span></div></div>
           <ol className="steps-list">
             <li>Entre no EarthMC pelo Minecraft.</li>
             <li>No chat, rode <code>/api key create</code> e copie a chave.</li>
@@ -220,7 +220,7 @@ export function MinhaLojaPage() {
                 <p className="muted small">{shop.town_name || "Sem town"}{shop.nation_name ? ` · ${shop.nation_name}` : ""} · {shop.itemCount} item(ns) · {timeAgo(shop.updated_at)}</p>
                 <div className="my-shop-toggles">
                   <label className="switch-row"><span><strong>Diretório público</strong><small>Aparecer em Lojas</small></span><input type="checkbox" checked={shop.directory_published} disabled={busy === `directory_published-${shop.id}`} onChange={(e) => toggle(shop, "directory_published", e.target.checked)} /></label>
-                  <label className="switch-row"><span><strong>Participar da Bolsa</strong><small>{shop.source === "earthmc_api" ? `Criar ativo ${shop.asset?.ticker || "S-*"}` : "Disponível apenas para loja sincronizada via API"}</small></span><input type="checkbox" checked={shop.index_opt_in} disabled={shop.source !== "earthmc_api" || busy === `index_opt_in-${shop.id}`} onChange={(e) => toggle(shop, "index_opt_in", e.target.checked)} /></label>
+                  <label className="switch-row"><span><strong>Participar da Bolsa</strong><small>{shop.verification_status === "verified" ? `Criar ativo ${shop.asset?.ticker || "S-*"}` : "Liberado após verificação manual da administração"}</small></span><input type="checkbox" checked={shop.index_opt_in} disabled={shop.verification_status !== "verified" || busy === `index_opt_in-${shop.id}`} onChange={(e) => toggle(shop, "index_opt_in", e.target.checked)} /></label>
                 </div>
                 <div className="my-shop-actions">
                   {shop.asset && shop.index_opt_in && <Link to={`/dashboard/bolsa/${shop.asset.ticker}`} className="text-link">Abrir ativo {shop.asset.ticker} <ArrowUpRight size={13} /></Link>}

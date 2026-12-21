@@ -45,7 +45,7 @@ const landingPt = {
     { title: "Bolsa de índices", text: "Global (ETG), Nações, Towns e Lojas registradas em índices sintéticos de base 100 com cobertura visível." },
     { title: "Desigualdade e concentração", text: "Curva de Lorenz, faixas de riqueza em escala log, top 1%/10% e concentração de mercado por Nações e Towns." },
     { title: "Watchlist e rankings", text: "Acompanhe ativos na watchlist e explore rankings de jogadores, towns e nações derivados dos saldos observados." },
-    { title: "Lojas, TP e avaliações", text: "Lojas verificadas pela API oficial ou declaradas pela comunidade, com itens, preço unitário, coordenadas, mapa e reputação." }
+    { title: "Lojas, TP e avaliações", text: "Lojas com itens expostos, verificadas ou não pela administração, com preço unitário, coordenadas, mapa e reputação." }
   ],
   indicatorsKicker: "Indicadores econômicos",
   indicatorsTitle: "Números que explicam o mercado, não apenas números soltos.",
@@ -70,7 +70,7 @@ const landingPt = {
     { ticker: "ETG", title: "Global", text: "Capital dos jogadores, população observada e número de towns em uma leitura macro do servidor." },
     { ticker: "N-*", title: "Nações", text: "Cofre institucional, população e território de cada nação rastreada." },
     { ticker: "T-*", title: "Towns", text: "Cofre, residentes, território e atividade local de cada town." },
-    { ticker: "S-*", title: "Lojas", text: "Estoque anunciado, unidades e vendas reais quando houver loja verificada opt-in." }
+    { ticker: "S-*", title: "Lojas", text: "Estoque anunciado, unidades e vendas reais quando houver loja verificada opt-in pela administração." }
   ],
   sideTerminalChartsTitle: "Gráficos de terminal",
   sideTerminalChartsText: "Candlestick OHLC, crosshair, zoom, pan, escala logarítmica e painéis sincronizados para indicadores.",
@@ -141,7 +141,7 @@ const landingEn: typeof landingPt = {
     { title: "Index exchange", text: "Global (ETG), Nations, Towns and registered Shops in synthetic base-100 indices with visible coverage." },
     { title: "Inequality & concentration", text: "Lorenz curve, wealth bands on a log scale, top 1%/10% and market concentration by Nations and Towns." },
     { title: "Watchlist & rankings", text: "Track assets in your watchlist and explore player, town and nation rankings derived from observed balances." },
-    { title: "Shops, TP & reviews", text: "Shops verified via the official API or community-declared, with items, unit price, coordinates, map and reputation." }
+    { title: "Shops, TP & reviews", text: "Shops with exposed items, whether or not verified by site admins, with unit price, coordinates, map and reputation." }
   ],
   indicatorsKicker: "Economic indicators",
   indicatorsTitle: "Numbers that explain the market, not just isolated numbers.",
@@ -166,7 +166,7 @@ const landingEn: typeof landingPt = {
     { ticker: "ETG", title: "Global", text: "Player capital, observed population and town count in a macro read of the server." },
     { ticker: "N-*", title: "Nations", text: "Institutional treasury, population and territory for each tracked nation." },
     { ticker: "T-*", title: "Towns", text: "Treasury, residents, territory and local activity for each town." },
-    { ticker: "S-*", title: "Shops", text: "Listed stock, units and real sales when a verified opt-in shop is available." }
+    { ticker: "S-*", title: "Shops", text: "Listed stock, units and real sales when an admin-verified opt-in shop is available." }
   ],
   sideTerminalChartsTitle: "Terminal-grade charts",
   sideTerminalChartsText: "Candlestick OHLC, crosshair, zoom, pan, logarithmic scale and synchronized indicator panels.",

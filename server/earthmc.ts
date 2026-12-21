@@ -220,19 +220,18 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
         const slug = uniqueShopSlug(connectionId, conn.player_name, townName, g.key);
         const res = db.query(
           `INSERT INTO shops (owner_user_id, connection_id, source, display_name, slug, description, status, verification_status, verified_at, last_verified_sync_at, verification_method, town_name, nation_name, x, y, z, world, directory_published, index_opt_in, location_key, created_at, updated_at)
-           VALUES (?, ?, 'earthmc_api', ?, ?, '', 'published', 'verified', ?, ?, 'earthmc_api', ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
+           VALUES (?, ?, 'earthmc_api', ?, ?, '', 'published', 'unverified', NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
         ).run(
-          conn.user_id, connectionId, displayName, slug, syncAt, syncAt, townName, nationName,
+          conn.user_id, connectionId, displayName, slug, syncAt, townName, nationName,
           g.x || null, g.y || null, g.z || null, g.world, g.key, syncAt, syncAt
         );
         shopId = Number(res.lastInsertRowid);
       } else {
         db.query(
-          `UPDATE shops SET display_name = ?, verification_status = 'verified', verified_at = COALESCE(verified_at, ?),
-             last_verified_sync_at = ?, verification_method = 'earthmc_api', town_name = COALESCE(?, town_name),
+          `UPDATE shops SET display_name = ?, last_verified_sync_at = ?, town_name = COALESCE(?, town_name),
              nation_name = COALESCE(?, nation_name), x = ?, y = ?, z = ?, world = ?, status = 'published', updated_at = ?
            WHERE id = ?`
-        ).run(displayName, syncAt, syncAt, townName, nationName, g.x || null, g.y || null, g.z || null, g.world, syncAt, shopId);
+        ).run(displayName, syncAt, townName, nationName, g.x || null, g.y || null, g.z || null, g.world, syncAt, shopId);
       }
       db.query("DELETE FROM shop_items WHERE shop_id = ?").run(shopId);
       const ins = db.prepare(

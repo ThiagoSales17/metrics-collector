@@ -1,6 +1,6 @@
 import { db, nowIso } from "./db";
 
-export type User = { id: number; email: string; name: string; created_at: string };
+export type User = { id: number; email: string; name: string; created_at: string; is_admin?: boolean | number | string };
 
 type SupabaseUser = {
   id: string;
@@ -36,13 +36,13 @@ function resolveLocalUser(su: SupabaseUser): User | null {
   const email = String(su.email || `${su.id}@supabase.local`).trim().toLowerCase();
   const metaName = String(su.user_metadata?.name || su.user_metadata?.full_name || "").trim().slice(0, 40);
   const name = metaName || email.split("@")[0].slice(0, 40);
-  let row = db.query("SELECT id, email, name, created_at FROM users WHERE email = ?").get(email) as User | null;
+  let row = db.query("SELECT id, email, name, created_at, is_admin FROM users WHERE email = ?").get(email) as User | null;
   if (!row) {
     const now = nowIso();
     const res = db.query(
       "INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, 'supabase-auth', ?)"
     ).run(email, name, now);
-    row = db.query("SELECT id, email, name, created_at FROM users WHERE id = ?").get(Number(res.lastInsertRowid)) as User;
+    row = db.query("SELECT id, email, name, created_at, is_admin FROM users WHERE id = ?").get(Number(res.lastInsertRowid)) as User;
   } else if (metaName && row.name !== metaName) {
     db.query("UPDATE users SET name = ? WHERE id = ?").run(metaName, row.id);
     row = { ...row, name: metaName };
@@ -58,7 +58,15 @@ export async function getUser(req: Request): Promise<User | null> {
   return resolveLocalUser(su);
 }
 
+export function isAdminUser(u: User | null | undefined): boolean {
+  if (!u) return false;
+  const flag = u.is_admin;
+  if (flag === true || flag === "t" || flag === 1 || flag === "1") return true;
+  const allow = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return allow.includes(String(u.email || "").toLowerCase());
+}
+
 export function publicUser(u: User | null) {
   if (!u) return null;
-  return { id: u.id, email: u.email, name: u.name, createdAt: u.created_at };
+  return { id: u.id, email: u.email, name: u.name, createdAt: u.created_at, isAdmin: isAdminUser(u) };
 }

@@ -1425,3 +1425,9 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 
 .tv-lang-btn { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; padding: 9px 10px; border: 1px solid var(--tv-border-strong); background: transparent; color: var(--tv-text); font-family: var(--mono); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; border-radius: 2px; }
 .tv-lang-btn:hover { background: var(--tv-surface-2); color: var(--tv-text-strong); border-color: var(--tv-text); }
+
+.admin-verify-panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin: 0 0 16px; flex-wrap: wrap; }
+.admin-verify-panel > div { display: flex; flex-direction: column; gap: 4px; min-width: 220px; flex: 1; }
+.admin-verify-panel strong { display: inline-flex; align-items: center; gap: 6px; color: var(--tv-text-strong); }
+.admin-verify-panel span, .admin-verify-panel small { color: var(--tv-muted); font-size: 0.74rem; line-height: 1.45; }
+.shop-card-actions { flex-wrap: wrap; }

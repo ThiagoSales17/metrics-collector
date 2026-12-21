@@ -80,7 +80,7 @@ export function BolsaAssetPage() {
           <div className="ticker-row">
             <span className="ticker big">{a.ticker}</span>
             <KindBadge kind={a.kind} />
-            {isShop && <span className={`badge ${cov.verified ? "badge-verified" : "badge-unverified"}`}>{cov.verified ? "Loja verificada" : "Loja declarada"}</span>}
+            {isShop && <span className={`badge ${cov.verified ? "badge-verified" : "badge-unverified"}`}>{cov.verified ? "Loja verificada pela administração" : "Loja declarada"}</span>}
           </div>
           <h1>{a.display_name}</h1>
           <p className="asset-sub">{a.subtitle || kindLabel[a.kind]} · base 100 em {fmtDate(a.base_at)} · última observação {fmtDate(data.ts, true)}</p>
@@ -121,7 +121,7 @@ export function BolsaAssetPage() {
           <section className="panel">
             <div className="panel-head"><h3>Como este índice é formado</h3></div>
             <div className="coverage-list">
-              <div><span>Cobertura</span><strong>{isShop ? (cov.verified ? "loja verificada (API + eventos)" : "loja declarada (manual)") : cov.activityIncluded ? `macro + ${cov.verifiedShops || 0} lojas` : "macro"}</strong></div>
+              <div><span>Cobertura</span><strong>{isShop ? (cov.verified ? "loja verificada pela administração" : "loja declarada (manual)") : cov.activityIncluded ? `macro + ${cov.verifiedShops || 0} lojas` : "macro"}</strong></div>
               {!isShop && <div><span>Dimensões</span><strong>{cov.dimensions?.join(" · ") || Object.keys(dims).join(" · ")}</strong></div>}
               {cov.residents != null && <div><span>População</span><strong>{fmtInt(cov.residents)} residentes</strong></div>}
               {cov.verifiedShops != null && <div><span>Lojas verificadas opt-in</span><strong>{fmtInt(cov.verifiedShops)}</strong></div>}

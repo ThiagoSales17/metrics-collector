@@ -30,7 +30,7 @@ export function MercadoPage() {
         <div>
           <span className="eyebrow"><Store size={14} /> Mercado · lojas registradas</span>
           <h1>Preços de verdade,<br /><em>de lojas de verdade.</em></h1>
-          <p className="page-lede">Agregado dos itens anunciados pelas lojas registradas no site. Preço unitário = preço da troca ÷ quantidade. Lojas verificadas vêm da API oficial; lojas declaradas são marcadas como não verificadas.</p>
+          <p className="page-lede">Agregado dos itens anunciados pelas lojas registradas no site, verificadas ou não pela administração. Preço unitário = preço da troca ÷ quantidade. O selo Verificada indica conferência manual da administração, não muda a exposição dos itens.</p>
         </div>
         <Link to="/dashboard/lojas" className="btn btn-outline">Ver lojas <ArrowUpRight size={15} /></Link>
       </header>

@@ -4,7 +4,10 @@ import { Check, ShieldAlert, Star, Copy, CheckCheck, MapPin, ExternalLink, Navig
 export function VerifiedBadge({ status, small = false }: { status: string; small?: boolean }) {
   const verified = status === "verified";
   return (
-    <span className={`badge ${verified ? "badge-verified" : "badge-unverified"} ${small ? "badge-small" : ""}`}>
+    <span
+      className={`badge ${verified ? "badge-verified" : "badge-unverified"} ${small ? "badge-small" : ""}`}
+      title={verified ? "Loja conferida manualmente pela administração do site" : "Loja ainda não conferida pela administração do site"}
+    >
       {verified ? <Check size={13} strokeWidth={2.6} aria-hidden="true" /> : <ShieldAlert size={13} aria-hidden="true" />}
       {verified ? "Verificada" : "Não verificada"}
     </span>

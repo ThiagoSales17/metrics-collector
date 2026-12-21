@@ -41,6 +41,7 @@ export function ShopEditorPage() {
   const [form, setForm] = useState({ ...emptyForm });
   const [items, setItems] = useState<ItemDraft[]>([emptyItem()]);
   const [source, setSource] = useState("manual");
+  const [verificationStatus, setVerificationStatus] = useState("unverified");
   const [itemCount, setItemCount] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -68,6 +69,7 @@ export function ShopEditorPage() {
           index_opt_in: Boolean(shop.index_opt_in)
         });
         setSource(shop.source);
+        setVerificationStatus(shop.verification_status || "unverified");
         setItemCount(shop.items?.length || 0);
         setItems(shop.items?.length
           ? shop.items.map((i: any) => ({
@@ -93,7 +95,6 @@ export function ShopEditorPage() {
       z: parseCoord(form.z)
     };
     if (source !== "earthmc_api") {
-      payload.index_opt_in = false;
       payload.items = items
         .filter((it) => it.item_name.trim())
         .map((it) => ({
@@ -104,6 +105,7 @@ export function ShopEditorPage() {
           stock: Number(it.stock || 0)
         }));
     }
+    if (verificationStatus !== "verified") payload.index_opt_in = false;
     try {
       if (editing) {
         const res = await api<any>(`/api/shops/${slug}`, { method: "PATCH", json: payload });
@@ -123,11 +125,12 @@ export function ShopEditorPage() {
   if (authLoading || loading) return <div className="container page"><Loading /></div>;
   if (!user) return (
     <div className="container page narrow">
-      <div className="panel auth-gate"><h1>Entre para cadastrar sua loja</h1><p>O cadastro manual cria uma loja <strong>não verificada</strong> no diretório. Os itens são sincronizados automaticamente somente após conectar sua API key na página Minha loja.</p><Link to="/login" className="btn btn-primary">Entrar ou criar conta</Link></div>
+      <div className="panel auth-gate"><h1>Entre para cadastrar sua loja</h1><p>O cadastro manual cria uma loja <strong>não verificada</strong> no diretório e permite informar os itens. Para sincronizar itens automaticamente pela API oficial, conecte sua API key na página Minha loja.</p><Link to="/login" className="btn btn-primary">Entrar ou criar conta</Link></div>
     </div>
   );
 
-  const verified = source === "earthmc_api";
+  const apiSynced = source === "earthmc_api";
+  const verified = verificationStatus === "verified";
 
   return (
     <div className="container page narrow">
@@ -138,8 +141,8 @@ export function ShopEditorPage() {
           <h1>{editing ? form.display_name || "Editar loja" : "Coloque sua loja no mapa."}</h1>
           <p className="page-lede">
             {editing
-              ? "Atualize identidade, imagens, localização e, em lojas manuais, os itens aproximados. Lojas verificadas têm os itens sincronizados automaticamente pela API oficial."
-              : "Cadastro manual entra como Não verificada e permite informar itens aproximados. Para sincronizar tudo automaticamente e obter o selo Verificada, conecte sua API key em Minha loja."}
+              ? "Atualize identidade, imagens, localização e itens. O selo Verificada é concedido manualmente pela administração do site; lojas conectadas à API oficial têm itens sincronizados automaticamente."
+              : "Cadastro manual entra como Não verificada e permite informar os itens da loja. O selo Verificada é concedido manualmente pela administração do site."}
           </p>
         </div>
       </header>
@@ -193,16 +196,16 @@ export function ShopEditorPage() {
               <h3><ShieldCheck size={16} /> Itens e preços</h3>
               <span className="panel-note">Preço é o valor da troca inteira; o preço unitário é calculado automaticamente.</span>
             </div>
-            {!verified && <button type="button" className="btn btn-outline btn-small" onClick={() => setItems([...items, emptyItem()])}><Plus size={14} /> Adicionar item</button>}
+            {!apiSynced && <button type="button" className="btn btn-outline btn-small" onClick={() => setItems([...items, emptyItem()])}><Plus size={14} /> Adicionar item</button>}
           </div>
-          {verified ? (
+          {apiSynced ? (
             <div className="inline-note">
-              <Info size={14} /> Itens, preços e estoque desta loja são sincronizados automaticamente pelo endpoint <code>/shop</code> da API oficial do EarthMC ({itemCount} item(ns) sincronizado(s)).
+              <Info size={14} /> Itens, preços e estoque desta loja são sincronizados automaticamente pelo endpoint <code>/shop</code> da API oficial do EarthMC ({itemCount} item(ns) sincronizado(s)). O selo Verificada é definido manualmente pela administração.
             </div>
           ) : (
             <>
               <div className="inline-note">
-                <Info size={14} /> Loja manual/não verificada: informe itens aproximados (opcional). Eles aparecem no diretório e no Mercado como dados declarados e não entram na Bolsa. Para sincronizar automaticamente, conecte sua API key em <Link to="/dashboard/minha-loja">Minha loja</Link>.
+                <Info size={14} /> Itens da loja manual: informe os itens anunciados (aproximados ou conferidos). Eles ficam expostos no diretório e no Mercado independentemente do selo de verificação. Para sincronizar automaticamente pela API oficial, conecte sua API key em <Link to="/dashboard/minha-loja">Minha loja</Link>.
               </div>
               <div className="item-editor">
                 {items.map((it, idx) => (
@@ -225,10 +228,10 @@ export function ShopEditorPage() {
           <div className="checkbox-grid">
             <label className="check-card"><input type="checkbox" checked={form.directory_published} onChange={(e) => setForm({ ...form, directory_published: e.target.checked })} /><div><strong>Publicar no diretório público</strong><span>Aparece na página Lojas, com banner, ícone, coordenadas, TP e avaliações.</span></div></label>
             {verified && (
-              <label className="check-card"><input type="checkbox" checked={form.index_opt_in} onChange={(e) => setForm({ ...form, index_opt_in: e.target.checked })} /><div><strong>Participar da Bolsa</strong><span>Usa automaticamente os itens sincronizados e, com loja verificada, também vendas reais. Pode sair quando quiser.</span></div></label>
+              <label className="check-card"><input type="checkbox" checked={form.index_opt_in} onChange={(e) => setForm({ ...form, index_opt_in: e.target.checked })} /><div><strong>Participar da Bolsa</strong><span>Usa os itens {apiSynced ? "sincronizados e, com loja verificada, também vendas reais" : "declarados e o estoque informado"}. Pode sair quando quiser.</span></div></label>
             )}
           </div>
-          {!verified && <p className="muted small">Participação na Bolsa é exclusiva para lojas verificadas sincronizadas automaticamente pela API oficial.</p>}
+          {!verified && <p className="muted small">Participação na Bolsa é liberada após a verificação manual da loja pela administração do site.</p>}
         </div>
 
         <div className="form-actions sticky-actions">

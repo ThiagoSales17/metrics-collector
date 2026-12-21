@@ -26,7 +26,7 @@ const periods = [
 
 export function coverageLabel(a: any): string {
   const c = a.coverage || {};
-  if (a.kind === "shop" || c.source) return c.verified ? "loja verificada" : "loja declarada";
+  if (a.kind === "shop" || c.source) return c.verified ? "loja verificada pela administração" : "loja não verificada";
   if (c.activityIncluded) return `macro + ${c.verifiedShops || 1} loja${c.verifiedShops === 1 ? "" : "s"}`;
   return "macro";
 }
@@ -239,7 +239,7 @@ export function BolsaPage() {
         {!loading && data?.items?.length === 0 && (
           <EmptyState title={scope === "shop" ? "Nenhuma loja participa da Bolsa ainda." : "Nenhum ativo encontrado."}>
             {scope === "shop"
-              ? "Cadastre sua loja, informe itens com preço e estoque e ative “Participar da Bolsa”. Lojas verificadas com vendas via API alimentam também a atividade dos índices."
+              ? "Cadastre sua loja, informe itens com preço e estoque e ative “Participar da Bolsa”. Lojas verificadas pela administração e com opt-in alimentam os índices; itens de todas as lojas ficam expostos no diretório e no Mercado."
               : "Tente outro filtro ou escopo."}
             {scope === "shop" && <Link to="/dashboard/lojas/nova" className="btn btn-primary btn-small">Cadastrar minha loja</Link>}
           </EmptyState>

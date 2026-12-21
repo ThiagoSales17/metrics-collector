@@ -98,8 +98,8 @@ export function MetodologiaPage() {
 
           <section id="lojas">
             <h2>4. Lojas, selos e comando de TP</h2>
-            <p><strong>Verificada</strong> significa que a loja foi importada de uma conexão com API key válida, aparece no <code>/shop</code> recente e tem correspondência de localização/itens. O selo atesta propriedade e origem dos dados, não qualidade, preço justo ou idoneidade. Se a chave for revogada ou a sincronização expirar, o selo é removido.</p>
-            <p><strong>Não verificada</strong> é um cadastro manual da comunidade. Coordenadas, preços e estoque podem estar desatualizados e devem ser confirmados no jogo. Publicação no diretório e participação na Bolsa são opt-ins separados, desligados por padrão para lojas sincronizadas.</p>
+            <p><strong>Verificada</strong> significa que a loja foi conferida manualmente pela administração do EMC-economytracker (revisão de identidade, coordenadas e itens). O selo é uma verificação manual da administração e não atesta qualidade, preço justo ou idoneidade. Lojas sincronizadas pela API oficial (<code>/shop</code>) têm itens automáticos, mas só recebem o selo se forem verificadas manualmente.</p>
+            <p><strong>Não verificada</strong> é uma loja ainda não conferida pela administração. Os itens anunciados continuam expostos no diretório e no Mercado; coordenadas, preços e estoque podem estar desatualizados e devem ser confirmados no jogo. Publicação no diretório e participação na Bolsa são opt-ins separados; a Bolsa exige verificação manual da administração.</p>
             <p>O EarthMC não tem <code>/tp x y z</code> nem teleporte jogador→jogador. Os comandos exibidos são <code>/t spawn &lt;Town&gt;</code> e/ou <code>/n spawn &lt;Nation&gt;</code>, com a condição de acesso (spawn público/outsider, própria nação ou aliada). Eles levam ao spawn, não à porta da loja; o jogador segue as coordenadas e o mapa oficial. Quando não há town/nação resolvida, mostramos apenas coordenadas e mapa.</p>
           </section>
 

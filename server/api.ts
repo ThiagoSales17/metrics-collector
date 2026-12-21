@@ -1,5 +1,5 @@
 import { db, nowIso, getState, setState } from "./db";
-import { getUser, publicUser, type User } from "./auth";
+import { getUser, isAdminUser, publicUser, type User } from "./auth";
 import { getCollectorStatus, runCollection } from "./collector";
 import { buildBars, buildBarsFromStored, getAssetAnalytics, heatmapData, listAnalyticsAssets, economyAnalytics, macroAnalytics, publicMarketPreview } from "./analytics";
 import { connectPlayer, EarthMcError, syncConnectionShops } from "./earthmc";
@@ -13,6 +13,7 @@ import {
   getPublicShopById,
   listPublicShops,
   respondReview,
+  setShopVerification,
   setShopVisibility,
   updateShop,
   upsertReview
@@ -644,6 +645,25 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
       return json({ shop });
     }
 
+    // Administração: verificação manual de lojas
+    if (method === "GET" && path === "/api/admin/shops") {
+      const u = await requireUser(req);
+      if (!isAdminUser(u)) return err("Apenas administradores do site podem acessar esta área.", 403);
+      const rows = db.query("SELECT id FROM shops WHERE status != 'removed' ORDER BY updated_at DESC LIMIT 200").all() as Array<{ id: number }>;
+      return json({ items: rows.map((r) => getPublicShopById(r.id, u.id)) });
+    }
+    const adminVerifyMatch = /^\/api\/admin\/shops\/([^/]+)\/verify$/.exec(path);
+    if (adminVerifyMatch && method === "POST") {
+      const u = await requireUser(req);
+      if (!isAdminUser(u)) return err("Apenas administradores do site podem verificar lojas.", 403);
+      const row = db.query("SELECT id FROM shops WHERE slug = ? AND status != 'removed'").get(decodeURIComponent(adminVerifyMatch[1])) as { id: number } | null;
+      if (!row) return err("Loja não encontrada.", 404);
+      const body = await readJson(req);
+      if (typeof body.verified !== "boolean") return err("Informe verified: true ou false.");
+      const shop = setShopVerification(row.id, u.id, body.verified, typeof body.note === "string" ? body.note : undefined);
+      return json({ shop });
+    }
+
     // Reviews
     const reviewsMatch = /^\/api\/shops\/([^/]+)\/reviews$/.exec(path);
     if (method === "POST" && reviewsMatch) {
@@ -724,7 +744,7 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
         db.query("UPDATE connections SET status = 'revoked', updated_at = ? WHERE id = ?").run(nowIso(), connId);
         const shops = db.query("SELECT id FROM shops WHERE connection_id = ?").all(connId) as Array<{ id: number }>;
         for (const s of shops) {
-          db.query("UPDATE shops SET verification_status = 'unverified', directory_published = 0, index_opt_in = 0, status = 'closed', updated_at = ? WHERE id = ?").run(nowIso(), s.id);
+          db.query("UPDATE shops SET directory_published = 0, index_opt_in = 0, status = 'closed', updated_at = ? WHERE id = ?").run(nowIso(), s.id);
           ensureShopAsset(s.id);
         }
         return json({ ok: true, connections: myConnections(u.id) });

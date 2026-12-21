@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Edit3, Flag, MessageSquare, ShieldCheck, Trash2, Store } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Edit3, Flag, MessageSquare, ShieldCheck, ShieldOff, Trash2, Store } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtDate, fmtNum, fmtInt, timeAgo, unitPrice } from "../format";
@@ -21,6 +21,8 @@ export function LojaDetailPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminMessage, setAdminMessage] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true); setError(null);
@@ -59,6 +61,16 @@ export function LojaDetailPage() {
       await api(`/api/shops/${slug}/reviews/${reviewId}/response`, { method: "POST", json: { body: text } });
       await load();
     } catch (e) { setMessage(e instanceof Error ? e.message : "Erro"); }
+  }
+  async function setAdminVerification(verified: boolean) {
+    if (!shop || adminBusy) return;
+    setAdminBusy(true); setAdminMessage(null);
+    try {
+      await api(`/api/admin/shops/${encodeURIComponent(shop.slug)}/verify`, { method: "POST", json: { verified } });
+      setAdminMessage(verified ? "Loja verificada pela administração." : "Verificação removida.");
+      await load();
+    } catch (e) { setAdminMessage(e instanceof Error ? e.message : "Erro ao atualizar verificação"); }
+    finally { setAdminBusy(false); }
   }
   async function report() {
     const reason = prompt("Motivo da denúncia (coordenada errada, loja inexistente, spam, golpe, outro):");
@@ -103,10 +115,22 @@ export function LojaDetailPage() {
       </header>
 
       {shop.verification_status !== "verified" && (
-        <div className="notice-strip warn"><ShieldCheck size={15} /><span>Loja <strong>não verificada</strong>: dados enviados pela comunidade. Coordenadas, preços e estoque podem estar desatualizados — confirme no jogo antes de negociar.</span></div>
+        <div className="notice-strip warn"><ShieldCheck size={15} /><span>Loja <strong>não verificada</strong>: ainda não passou pela verificação manual da administração do site. Coordenadas, preços e estoque podem estar desatualizados — confirme no jogo antes de negociar.</span></div>
       )}
       {shop.verification_status === "verified" && (
-        <div className="verified-strip"><ShieldCheck size={15} /><span>Verificada via API oficial do EarthMC · última confirmação {fmtDate(shop.last_verified_sync_at, true)}. O selo confirma propriedade e origem dos dados, não qualidade ou preço justo.</span></div>
+        <div className="verified-strip"><ShieldCheck size={15} /><span>Verificada manualmente pela administração do site{shop.verified_by_name ? ` (${shop.verified_by_name})` : ""}{shop.verified_at ? ` em ${fmtDate(shop.verified_at, true)}` : ""}. O selo indica que a loja foi conferida pela administração, não qualidade ou preço justo.</span></div>
+      )}
+      {user?.isAdmin && (
+        <div className="panel admin-verify-panel">
+          <div>
+            <strong><ShieldCheck size={15} /> Administração · verificação manual</strong>
+            <span>O selo Verificada é controlado manualmente por administradores. Itens de todas as lojas ficam expostos independentemente do selo.</span>
+            {adminMessage && <small>{adminMessage}</small>}
+          </div>
+          <button type="button" className={`btn btn-small ${shop.verification_status === "verified" ? "btn-outline" : "btn-primary"}`} disabled={adminBusy} onClick={() => setAdminVerification(shop.verification_status !== "verified")}>
+            {shop.verification_status === "verified" ? <><ShieldOff size={14} /> Remover verificação</> : <><Check size={14} /> Verificar loja</>}
+          </button>
+        </div>
       )}
 
       <div className="shop-detail-grid">
@@ -133,7 +157,7 @@ export function LojaDetailPage() {
                   </tbody>
                 </table>
               </div>
-            ) : <p className="muted">Nenhum item informado ainda. Em lojas manuais, o dono pode adicionar itens aproximados na edição; lojas verificadas sincronizam os itens automaticamente pela API oficial.</p>}
+            ) : <p className="muted">Nenhum item informado ainda. Em lojas manuais, o dono pode adicionar itens na edição; lojas conectadas à API oficial sincronizam os itens automaticamente.</p>}
           </section>
 
           <section className="reviews-section" id="avaliacoes">
@@ -194,7 +218,9 @@ export function LojaDetailPage() {
               <div><dt>Coordenadas</dt><dd className="mono">{hasCoords ? `${Math.round(shop.x)}, ${Math.round(shop.y ?? 64)}, ${Math.round(shop.z)}` : "—"}</dd></div>
               <div><dt>Fonte</dt><dd>{shop.source === "earthmc_api" ? "API oficial + SSE" : "Cadastro manual"}</dd></div>
               <div><dt>Atualização</dt><dd>{timeAgo(shop.updated_at)}</dd></div>
-              {shop.verification_status === "verified" && <div><dt>Última verificação</dt><dd>{fmtDate(shop.last_verified_sync_at, true)}</dd></div>}
+              {shop.verification_status === "verified" && <div><dt>Verificada em</dt><dd>{fmtDate(shop.verified_at || shop.last_verified_sync_at, true)}</dd></div>}
+              {shop.verification_status === "verified" && shop.verified_by_name && <div><dt>Verificada por</dt><dd>{shop.verified_by_name}</dd></div>}
+              {shop.directory_published === false && <div><dt>Diretório</dt><dd>Não publicada</dd></div>}
             </dl>
             {mapUrl && <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-small full"><ArrowUpRight size={14} /> Abrir localização no mapa</a>}
             {shop.tp && (
