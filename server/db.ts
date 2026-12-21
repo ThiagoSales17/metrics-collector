@@ -180,12 +180,6 @@ export const db = {
         const out = runSql(sql, [...params, ...p]);
         let lastId = 0;
         if (out.rows[0] && typeof out.rows[0].id === "number") lastId = out.rows[0].id;
-        else if (/^\s*INSERT\s+INTO/i.test(sql)) {
-          try {
-            const r = runSql("SELECT lastval() AS id", []);
-            lastId = Number(r.rows[0]?.id) || 0;
-          } catch {}
-        }
         return { changes: out.changes, lastInsertRowid: lastId };
       }
     };
