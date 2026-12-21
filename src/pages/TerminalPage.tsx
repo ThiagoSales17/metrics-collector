@@ -154,6 +154,34 @@ export function TerminalPage() {
   const T = (pt: string) => (en ? TERMINAL_EN[pt] || pt : pt);
   const rangeLabel = (key: string) => (en ? RANGE_LABELS_EN[key] || key : RANGES.find((r) => r.key === key)?.label || key);
   const kindText = (k?: string) => (k ? (en ? KIND_LABELS_EN[k] || kindLabel[k] || k : kindLabel[k] || k) : "");
+  const assetName = (name?: string | null, ticker?: string | null) => (en && (ticker || symbol).toUpperCase() === "ETG" && (!name || name === "Índice Global") ? "Global Index" : (name || ""));
+  const translateWarning = (w: string) => {
+    if (!en) return w;
+    const gap = /^(\d+) lacuna/.exec(w);
+    if (gap) return `${gap[1]} time gap(s) between observations: candles only show buckets with real data.`;
+    if (w.startsWith("Período histórico servido")) return "Historical period served from persisted aggregated bars; raw detail covers the last 24h.";
+    if (w.startsWith("Volume oculto")) return "Volume hidden: no real sales from verified opt-in shops in this period.";
+    if (w.startsWith("Índice sintético")) return "Synthetic index in points (base 100); not a stock or gold quote.";
+    return w;
+  };
+  const translatePeriodicity = (value?: string) => {
+    if (!en || !value) return value || "";
+    return value
+      .replace(/^barras agregadas em /, "bars aggregated at ")
+      .replace(/; observações reais sem interpolação/g, "; real observations without interpolation")
+      .replace(/ a partir de market_bars/, " from market_bars");
+  };
+  const translateBasis = (value?: string) => {
+    if (!en || !value) return value || "";
+    if (value.startsWith("Ouro virtual observado")) return "Observed virtual gold in players + town treasuries + nation treasuries";
+    if (value.startsWith("Saldo virtual da nação")) return "Nation virtual balance in the latest snapshot";
+    if (value.startsWith("Saldo virtual da town")) return "Town virtual balance in the latest snapshot";
+    return value;
+  };
+  const translateFormula = (value?: string) => {
+    if (!en || !value) return value || "";
+    return value.replace(/^capitalização observada = /, "observed market cap = ");
+  };
   const [params, setParams] = useSearchParams();
   const initialSymbol = (params.get("symbol") || "ETG").toUpperCase();
   const [symbol, setSymbol] = useState(initialSymbol);
@@ -281,7 +309,7 @@ export function TerminalPage() {
         <div className="tv-symbol-picker">
           <button type="button" className="tv-symbol-trigger" onClick={() => { setSymbolOpen((v) => !v); if (!symbolOpen) { setSymbolQuery(""); setSearchResults(assets); } }} aria-expanded={symbolOpen}>
             <span className="tv-symbol-ticker">{symbol}</span>
-            <span className="tv-symbol-name">{data?.asset?.name || kindText(data?.asset?.kind) || T("Carregando…")}</span>
+            <span className="tv-symbol-name">{assetName(data?.asset?.name, data?.asset?.ticker) || kindText(data?.asset?.kind) || T("Carregando…")}</span>
             <ChevronDown size={15} />
           </button>
           {symbolOpen && (
@@ -373,7 +401,7 @@ export function TerminalPage() {
           <header className="tv-quote-bar">
             <div className="tv-quote-main">
               <span className="tv-quote-ticker">{quote?.ticker || symbol}</span>
-              <strong>{quote?.name || T("Carregando ativo…")}</strong>
+              <strong>{assetName(quote?.name, quote?.ticker) || T("Carregando ativo…")}</strong>
               <span className="tv-kind-badge">{kindText(data?.asset?.kind) || T("Ativo")}</span>
             </div>
             <div className="tv-quote-numbers">
@@ -407,7 +435,7 @@ export function TerminalPage() {
 
           <div className="tv-chart-footer">
             <span><strong>{T("Fonte:")}</strong> {data?.metadata?.source || T("API oficial EarthMC v4")}</span>
-            <span><strong>{T("Periodicidade:")}</strong> {data?.metadata?.periodicity || `${timeframe}`}</span>
+            <span><strong>{T("Periodicidade:")}</strong> {translatePeriodicity(data?.metadata?.periodicity) || `${timeframe}`}</span>
             <span><strong>{T("Observações:")}</strong> {data?.metadata?.observationCount ?? 0} {T("totais")} · {data?.metadata?.observationsInRange ?? 0} {T("no período")}</span>
             <span><strong>Auto-refresh:</strong> {LIVE_REFRESH_MINUTES} min</span>
             {data?.metadata?.medianGapMinutes != null && <span><strong>{T("Lacuna mediana:")}</strong> {fmtNum(data.metadata.medianGapMinutes, 1)} min</span>}
@@ -415,7 +443,7 @@ export function TerminalPage() {
 
           {data?.metadata?.warnings?.length > 0 && (
             <div className="tv-warning-list">
-              {data.metadata.warnings.map((w: string, i: number) => <span key={i}><Info size={13} /> {w}</span>)}
+              {data.metadata.warnings.map((w: string, i: number) => <span key={i}><Info size={13} /> {translateWarning(w)}</span>)}
             </div>
           )}
         </section>
@@ -487,8 +515,8 @@ export function TerminalPage() {
               <div className="tv-detail-block">
                 <strong>{T("Capitalização observada")}</strong>
                 <span className="tv-detail-value"><GoldIcon size={20} /> {data.marketCap?.available ? `${fmtCompact(data.marketCap.valueGold)} gold` : T("Indisponível")}</span>
-                <small>{data.marketCap?.basis}</small>
-                <code>{data.marketCap?.formula}</code>
+                <small>{translateBasis(data.marketCap?.basis)}</small>
+                <code>{translateFormula(data.marketCap?.formula)}</code>
               </div>
 
               <div className="tv-detail-block">
