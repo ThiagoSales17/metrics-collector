@@ -52,7 +52,7 @@ export function PublicLayout() {
           <div>
             <h4>Dados e método</h4>
             <div className="footer-source"><img src="/earthmc-logo.avif" alt="" width={22} height={22} /><span>Dados oficiais EarthMC · API v4</span></div>
-            <p>Snapshots reais do repositório <code>earthmc-economia</code> + coleta agendada a cada 15 min via API oficial v4 quando há <code>EARTHMC_API_KEY</code>.</p>
+            <p>Snapshots reais do repositório <code>earthmc-economia</code> + coleta agendada a cada 5 min via API oficial v4 quando há <code>EARTHMC_API_KEY</code>.</p>
             <a href="https://earthmc.net/docs/api" target="_blank" rel="noopener noreferrer">Documentação da API <ArrowUpRight size={13} /></a>
           </div>
           <div>
@@ -66,6 +66,12 @@ export function PublicLayout() {
         </div>
         <div className="container footer-bottom">
           <span>EconomyTracker · projeto de fã</span>
+          <span className="footer-credit">
+            Criado por{" "}
+            <a href="https://thiagosales.vercel.app/" target="_blank" rel="noopener noreferrer">
+              Thiwgo <ArrowUpRight size={11} />
+            </a>
+          </span>
           <span>Dados do EarthMC: <a href="https://earthmc.net" target="_blank" rel="noopener noreferrer">earthmc.net</a></span>
         </div>
       </footer>
