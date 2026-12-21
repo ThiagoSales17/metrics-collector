@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Check, Edit3, Flag, MessageSquare, ShieldCheck, ShieldOff, Trash2, Store } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Edit3, Flag, MessageSquare, Search, ShieldCheck, ShieldOff, Trash2, Store } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtCoord, fmtDate, fmtNum, fmtInt, timeAgo, unitPrice } from "../format";
@@ -23,6 +23,8 @@ export function LojaDetailPage() {
   const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminMessage, setAdminMessage] = useState<string | null>(null);
+  const [itemQuery, setItemQuery] = useState("");
+  const [itemType, setItemType] = useState<"all" | "selling" | "buying">("all");
 
   const load = async () => {
     setLoading(true); setError(null);
@@ -86,6 +88,13 @@ export function LojaDetailPage() {
   const hasCoords = shop.x != null && shop.z != null;
   const mapWorld = (shop.world || "minecraft:overworld").replace(":", "_");
   const mapUrl = hasCoords ? `https://earthmc.net/map?world=${encodeURIComponent(mapWorld)}&x=${Math.round(Number(shop.x))}&z=${Math.round(Number(shop.z))}&zoom=6` : null;
+  const allItems = Array.isArray(shop.items) ? shop.items : [];
+  const normalizedQuery = itemQuery.trim().toLowerCase().replace(/_/g, " ");
+  const filteredItems = allItems.filter((it: any) => {
+    if (itemType !== "all" && it.type !== itemType) return false;
+    if (!normalizedQuery) return true;
+    return `${it.item || ""} ${it.item_name || ""}`.toLowerCase().replace(/_/g, " ").includes(normalizedQuery);
+  });
 
   return (
     <div className="container page shop-detail-page">
@@ -138,26 +147,41 @@ export function LojaDetailPage() {
           <RoutePanel shop={shop} />
 
           <section className="panel items-panel">
-            <div className="panel-head"><div><h3>Itens e preços</h3><span className="panel-note">{shop.items?.length || 0} anúncio{shop.items?.length === 1 ? "" : "s"} · preço unitário = preço da troca ÷ quantidade</span></div></div>
-            {shop.items?.length ? (
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead><tr><th>Item</th><th>Tipo</th><th className="num">Preço da troca</th><th className="num">Qtd.</th><th className="num">Preço unitário</th><th className="num">Estoque</th></tr></thead>
-                  <tbody>
-                    {shop.items.map((it: any) => (
-                      <tr key={it.id}>
-                        <td><span className="mc-item-label"><MinecraftItemIcon item={it.item} name={it.item_name} size={26} /><strong>{it.item_name || it.item}</strong></span></td>
-                        <td><span className={`type-pill ${it.type}`}>{it.type === "buying" ? "Compra" : "Venda"}</span></td>
-                        <td className="num mono">{fmtNum(it.price, 2)}</td>
-                        <td className="num mono">{fmtNum(it.amount, 0)}</td>
-                        <td className="num mono"><strong>{fmtNum(unitPrice(it.price, it.amount), 2)}</strong> <small className="muted">gold/item</small></td>
-                        <td className="num mono">{fmtNum(it.stock, 0)}</td>
-                      </tr>
+            <div className="panel-head"><div><h3>Itens e preços</h3><span className="panel-note">{allItems.length} anúncio{allItems.length === 1 ? "" : "s"} · preço unitário = preço da troca ÷ quantidade</span></div></div>
+            {allItems.length ? (
+              <>
+                <div className="items-catalog-tools">
+                  <label className="search-field"><Search size={15} /><input value={itemQuery} onChange={(e) => setItemQuery(e.target.value)} placeholder="Buscar item no catálogo…" aria-label="Buscar item no catálogo da loja" /></label>
+                  <div className="segmented-filter" role="group" aria-label="Filtrar catálogo por venda ou compra">
+                    {([["all", "Todos"], ["selling", "Venda"], ["buying", "Compra"]] as const).map(([value, label]) => (
+                      <button key={value} type="button" className={itemType === value ? "active" : ""} aria-pressed={itemType === value} onClick={() => setItemType(value)}>{label}</button>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : <p className="muted">Nenhum item informado ainda. Em lojas manuais, o dono pode adicionar itens na edição; lojas conectadas à API oficial sincronizam os itens automaticamente.</p>}
+                  </div>
+                  <span className="muted small catalog-count">{filteredItems.length} de {allItems.length}</span>
+                </div>
+                {filteredItems.length ? (
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead><tr><th>Item</th><th>Tipo</th><th className="num">Preço da troca</th><th className="num">Qtd.</th><th className="num">Preço unitário</th><th className="num">Estoque</th></tr></thead>
+                      <tbody>
+                        {filteredItems.map((it: any) => (
+                          <tr key={it.id}>
+                            <td><span className="mc-item-label"><MinecraftItemIcon item={it.item} name={it.item_name} size={26} /><strong>{it.item_name || it.item}</strong></span></td>
+                            <td><span className={`type-pill ${it.type}`}>{it.type === "buying" ? "Compra" : "Venda"}</span></td>
+                            <td className="num mono">{fmtNum(it.price, 2)}</td>
+                            <td className="num mono">{fmtNum(it.amount, 0)}</td>
+                            <td className="num mono"><strong>{fmtNum(unitPrice(it.price, it.amount), 2)}</strong> <small className="muted">gold/item</small></td>
+                            <td className="num mono">{fmtNum(it.stock, 0)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="muted catalog-empty">Nenhum item encontrado{itemQuery.trim() ? ` para “${itemQuery.trim()}”` : ""}{itemType !== "all" ? ` no filtro ${itemType === "buying" ? "Compra" : "Venda"}` : ""}.</p>
+                )}
+              </>
+            ) : <p className="muted catalog-empty">Nenhum item informado ainda. Em lojas manuais, o dono pode adicionar itens na edição; lojas conectadas à API oficial sincronizam os itens automaticamente.</p>}
           </section>
 
           <section className="reviews-section" id="avaliacoes">

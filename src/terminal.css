@@ -1436,3 +1436,32 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .coord-map-preview { margin: 2px 0 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .coord-map-preview .text-link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; }
 .coord-map-preview .muted { display: inline-flex; align-items: center; gap: 5px; }
+
+.segmented-filter { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--tv-border-strong); border-radius: 999px; background: var(--tv-bg-soft); }
+.segmented-filter button { border: 0; background: transparent; color: var(--tv-muted); font-family: var(--mono); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 7px 12px; border-radius: 999px; cursor: pointer; }
+.segmented-filter button:hover { color: var(--tv-text-strong); }
+.segmented-filter button.active { background: var(--tv-surface-3); color: var(--tv-text-strong); box-shadow: inset 0 0 0 1px var(--tv-border-strong); }
+.items-catalog-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 20px 0; }
+.items-catalog-tools .search-field { flex: 1 1 230px; max-width: 360px; }
+.catalog-count { margin-left: auto; }
+.catalog-empty { padding: 16px 20px; margin: 0; }
+.market-toolbar .segmented-filter { margin-right: auto; }
+.market-hint { margin: 0 2px 12px; }
+.market-item-row { cursor: pointer; }
+.market-item-row.is-open td { background: var(--tv-surface-2) !important; }
+.market-item-toggle { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.market-item-toggle:focus-visible { outline: 1px solid var(--tv-text); outline-offset: 2px; }
+.market-offers-row td { padding: 0 !important; background: var(--tv-bg-soft) !important; border-bottom: 1px solid var(--tv-border-strong) !important; }
+.market-offers-row:hover td { background: var(--tv-bg-soft) !important; }
+.market-offers { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.market-offers-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.market-offers-head strong { color: var(--tv-text-strong); font-size: 0.8rem; }
+.market-offers-table { background: var(--tv-surface); border: 1px solid var(--tv-border); }
+.market-offers-table th { background: var(--tv-bg-soft) !important; }
+.market-offers-table td { border-bottom-color: var(--tv-border) !important; }
+@media (max-width: 720px) {
+  .items-catalog-tools { padding: 12px 14px 0; }
+  .catalog-count { margin-left: 0; }
+  .market-toolbar .segmented-filter { width: 100%; justify-content: center; }
+  .market-toolbar .segmented-filter button { flex: 1; }
+}

@@ -400,14 +400,27 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
 // ---------- Mercado de itens (lojas registradas) ----------
 
 function marketItems(url: URL) {
-  const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+  const q = (url.searchParams.get("q") || "").trim().toLowerCase().replace(/_/g, " ");
+  const typeParam = url.searchParams.get("type") || "";
+  const type = typeParam === "selling" || typeParam === "buying" ? typeParam : null;
   const rows = db.query(
-    `SELECT i.item, i.item_name, i.type, i.price, i.amount, i.stock, i.is_approximate, s.id AS shop_id, s.display_name AS shop_name, s.slug AS shop_slug, s.verification_status, s.town_name
+    `SELECT i.item, i.item_name, i.type, i.price, i.amount, i.stock, i.is_approximate,
+            s.id AS shop_id, s.display_name AS shop_name, s.slug AS shop_slug, s.verification_status, s.town_name, s.nation_name
      FROM shop_items i JOIN shops s ON s.id = i.shop_id
      WHERE s.status = 'published' AND s.directory_published = 1`
   ).all() as any[];
-  const map = new Map<string, { item: string; item_name: string; type: string; prices: number[]; stock: number; shops: Set<number>; verifiedShops: Set<number>; offers: Array<{ shopName: string; shopSlug: string; town: string | null; price: number; amount: number; stock: number; verified: boolean }> }>();
+  const map = new Map<string, {
+    item: string;
+    item_name: string;
+    type: string;
+    prices: number[];
+    stock: number;
+    shops: Set<number>;
+    verifiedShops: Set<number>;
+    offers: Array<{ shopName: string; shopSlug: string; town: string | null; nation: string | null; price: number; amount: number; unit: number; stock: number; verified: boolean }>;
+  }>();
   for (const r of rows) {
+    if (type && r.type !== type) continue;
     const amount = Number(r.amount) || 0;
     const price = Number(r.price) || 0;
     if (amount <= 0 || price <= 0) continue;
@@ -419,7 +432,17 @@ function marketItems(url: URL) {
     g.stock += Number(r.stock) || 0;
     g.shops.add(r.shop_id);
     if (r.verification_status === "verified") g.verifiedShops.add(r.shop_id);
-    g.offers.push({ shopName: r.shop_name, shopSlug: r.shop_slug, town: r.town_name, price, amount, stock: Number(r.stock) || 0, verified: r.verification_status === "verified" });
+    g.offers.push({
+      shopName: r.shop_name,
+      shopSlug: r.shop_slug,
+      town: r.town_name,
+      nation: r.nation_name,
+      price,
+      amount,
+      unit: Math.round(unit * 10000) / 10000,
+      stock: Number(r.stock) || 0,
+      verified: r.verification_status === "verified"
+    });
   }
   const items = [...map.values()].map((g) => {
     const prices = [...g.prices].sort((a, b) => a - b);
@@ -431,6 +454,7 @@ function marketItems(url: URL) {
       item_name: g.item_name,
       type: g.type,
       listings: g.prices.length,
+      offerCount: g.prices.length,
       shops: g.shops.size,
       verifiedShops: g.verifiedShops.size,
       stock: g.stock,
@@ -439,11 +463,12 @@ function marketItems(url: URL) {
       p75: Math.round(p75 * 100) / 100,
       min: Math.round(prices[0] * 100) / 100,
       max: Math.round(prices[prices.length - 1] * 100) / 100,
-      offers: g.offers.sort((a, b) => a.price / a.amount - b.price / b.amount).slice(0, 6)
+      offers: g.offers.sort((a, b) => a.unit - b.unit).slice(0, 100)
     };
-  }).filter((g) => !q || `${g.item} ${g.item_name}`.toLowerCase().includes(q));
+  }).filter((g) => !q || `${g.item} ${g.item_name}`.toLowerCase().replace(/_/g, " ").includes(q));
   items.sort((a, b) => b.listings - a.listings || b.shops - a.shops || a.item_name.localeCompare(b.item_name));
-  return { total: items.length, items: items.slice(0, 120), allShops: new Set(rows.map((r) => r.shop_id)).size, generatedAt: nowIso() };
+  const allShopsRow = db.query("SELECT COUNT(*)::int AS n FROM shops WHERE status = 'published' AND directory_published = 1").get() as any;
+  return { total: items.length, items: items.slice(0, 120), allShops: allShopsRow?.n ?? 0, generatedAt: nowIso() };
 }
 
 // ---------- Shops / connections ----------
