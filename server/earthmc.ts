@@ -220,7 +220,7 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
         const slug = uniqueShopSlug(connectionId, conn.player_name, townName, g.key);
         const res = db.query(
           `INSERT INTO shops (owner_user_id, connection_id, source, display_name, slug, description, status, verification_status, verified_at, last_verified_sync_at, verification_method, town_name, nation_name, x, y, z, world, directory_published, index_opt_in, location_key, created_at, updated_at)
-           VALUES (?, ?, 'earthmc_api', ?, ?, '', 'published', 'unverified', NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
+           VALUES (?, ?, 'earthmc_api', ?, ?, '', 'published', 'unverified', NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`
         ).run(
           conn.user_id, connectionId, displayName, slug, syncAt, townName, nationName,
           g.x || null, g.y || null, g.z || null, g.world, g.key, syncAt, syncAt

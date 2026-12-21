@@ -98,6 +98,9 @@ export function MinhaLojaPage() {
       </header>
 
       {error && <ErrorBox message={error} onRetry={load} />}
+      {connections.length === 0 && (
+        <div className="notice-strip warn"><TriangleAlert size={15} /><span><strong>Nenhuma API key do EarthMC conectada nesta conta.</strong> Lojas e itens físicos (lojas de placas) só são puxados automaticamente pelo endpoint <code>/shop</code> depois de conectar a chave do dono deles em “Conexão EarthMC” abaixo. O nick informado precisa ser o mesmo dono da API key.</span></div>
+      )}
 
       <div className="owner-grid">
         <section className="panel connect-panel">
@@ -197,7 +200,7 @@ export function MinhaLojaPage() {
 
       <section className="section-block">
         <div className="section-head">
-          <div><span className="eyebrow">Seu portfólio de lojas</span><h2>Minhas lojas</h2><p>Lojas sincronizadas entram privadas por padrão. Publique no diretório e/ou ative a Bolsa quando quiser.</p></div>
+          <div><span className="eyebrow">Seu portfólio de lojas</span><h2>Minhas lojas</h2><p>Lojas sincronizadas entram publicadas no diretório com seus itens; você pode ocultar ou remover cada uma quando quiser. A participação na Bolsa é liberada após verificação manual da administração.</p></div>
           <Link to="/dashboard/lojas/nova" className="btn btn-outline btn-small"><Plus size={14} /> Cadastrar manual</Link>
         </div>
         {shops.length === 0 ? (
