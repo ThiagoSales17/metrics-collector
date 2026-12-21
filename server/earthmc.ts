@@ -109,28 +109,12 @@ export async function fetchShopListings(uuid: string, apiKey: string): Promise<a
   return flattenShopListings(data);
 }
 
-async function resolveLocations(coords: Array<[number, number]>, apiKey: string): Promise<Array<any>> {
-  if (!coords.length) return [];
-  try {
-    const data = await apiRequest("/location", { method: "POST", apiKey, body: { query: coords } });
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
-
-function uniqueShopSlug(connectionId: number, playerName: string, town: string | null, locationKey: string): string {
-  const base = `${slugify(playerName)}-${slugify(town || "loja")}-${Math.abs(hashCode(locationKey)) % 10000}`;
+function uniqueShopSlug(playerName: string): string {
+  const base = slugify(playerName) || "loja";
   let slug = base;
   let i = 2;
   while (db.query("SELECT 1 FROM shops WHERE slug = ?").get(slug)) slug = `${base}-${i++}`;
   return slug;
-}
-
-function hashCode(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
-  return h;
 }
 
 export type SyncResult = {
@@ -169,131 +153,49 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
     throw err;
   }
 
-  // Agrupa anúncios por localização física apenas para resolver town/nação via /location.
-  type Group = { key: string; listings: any[]; x: number; y: number; z: number; world: string };
-  const groups = new Map<string, Group>();
-  for (const l of listings) {
-    const loc = l.location || {};
-    const x = Number(loc.x);
-    const y = Number(loc.y);
-    const z = Number(loc.z);
-    const world = String(loc.world || "minecraft:overworld");
-    const hasCoords = Number.isFinite(x) && Number.isFinite(z);
-    const key = hasCoords ? `${world}:${Math.floor(x / 16)}:${Math.floor(z / 16)}` : `${world}:sem-coordenada`;
-    let g = groups.get(key);
-    if (!g) {
-      g = { key, listings: [], x: hasCoords ? x : 0, y: Number.isFinite(y) ? y : 0, z: hasCoords ? z : 0, world };
-      groups.set(key, g);
-    }
-    g.listings.push(l);
-  }
-  const coords: Array<[number, number]> = [];
-  for (const g of groups.values()) {
-    if (!g.key.endsWith(":sem-coordenada")) coords.push([Math.round(g.x), Math.round(g.z)]);
-  }
-  const locs = await resolveLocations(coords, key);
-  const locMap = new Map<string, any>();
-  for (const loc of locs) {
-    const l = loc?.location;
-    if (l) locMap.set(`${Math.round(l.x)}:${Math.round(l.z)}`, loc);
-  }
-
   const syncAt = nowIso();
   const nextAt = new Date(Date.now() + 75 * 60_000).toISOString();
-  let townResolved = 0;
 
-  // Um único perfil por conexão/dono; lojas antigas do mesmo dono são consolidadas nesta.
-  const existing = db.query(
+  // Loja canônica do dono: prefere a loja criada no dashboard; senão a já vinculada à conexão.
+  // Uma loja por dono/conta: itens do /shop ficam nela, sem localização por placa.
+  const dashboardShop = db.query(
+    `SELECT id, slug FROM shops
+     WHERE owner_user_id = ? AND source = 'manual' AND status = 'published'
+     ORDER BY CASE WHEN verification_status = 'verified' THEN 0 ELSE 1 END, id ASC
+     LIMIT 1`
+  ).get(conn.user_id) as { id: number; slug: string } | null;
+  const apiShops = db.query(
     "SELECT id, slug FROM shops WHERE connection_id = ? AND source = 'earthmc_api' ORDER BY id ASC"
   ).all(connectionId) as Array<{ id: number; slug: string }>;
-  const canonical = existing[0] || null;
-  const extras = existing.slice(1);
-
-  type ItemRow = {
-    listing: any;
-    x: number | null;
-    y: number | null;
-    z: number | null;
-    world: string;
-    townName: string | null;
-    nationName: string | null;
-    key: string;
-  };
-  const itemRows: ItemRow[] = [];
-  const locationStats = new Map<string, { key: string; x: number | null; y: number | null; z: number | null; world: string; townName: string | null; nationName: string | null; listings: number }>();
-  for (const g of groups.values()) {
-    const loc = locMap.get(`${Math.round(g.x)}:${Math.round(g.z)}`);
-    const townName: string | null = loc?.town?.name ?? null;
-    const nationName: string | null = loc?.nation?.name ?? null;
-    if (townName) townResolved++;
-    const firstLoc = g.listings[0]?.location || {};
-    const gx = Number(firstLoc.x);
-    const gy = Number(firstLoc.y);
-    const gz = Number(firstLoc.z);
-    const hasCoords = Number.isFinite(gx) && Number.isFinite(gz);
-    locationStats.set(g.key, {
-      key: g.key,
-      x: hasCoords ? gx : null,
-      y: Number.isFinite(gy) ? gy : null,
-      z: hasCoords ? gz : null,
-      world: g.world,
-      townName,
-      nationName,
-      listings: g.listings.length
-    });
-    for (const l of g.listings) {
-      const ll = l.location || {};
-      const lx = Number(ll.x);
-      const ly = Number(ll.y);
-      const lz = Number(ll.z);
-      const has = Number.isFinite(lx) && Number.isFinite(lz);
-      itemRows.push({
-        listing: l,
-        x: has ? lx : null,
-        y: Number.isFinite(ly) ? ly : null,
-        z: has ? lz : null,
-        world: String(ll.world || g.world),
-        townName,
-        nationName,
-        key: g.key
-      });
-    }
-  }
-  const primary = [...locationStats.values()].sort((a, b) => b.listings - a.listings)[0] || null;
+  const canonical = dashboardShop || apiShops[0] || null;
+  const extras = apiShops.filter((s) => s.id !== canonical?.id);
 
   const tx = db.transaction(() => {
     let shopId = canonical?.id ?? 0;
     if (!shopId) {
-      const slug = uniqueShopSlug(connectionId, conn.player_name, primary?.townName ?? null, `player:${playerUuid}`);
+      const slug = uniqueShopSlug(conn.player_name);
       const res = db.query(
         `INSERT INTO shops (owner_user_id, connection_id, source, display_name, slug, description, status, verification_status, verified_at, last_verified_sync_at, verification_method, town_name, nation_name, x, y, z, world, directory_published, index_opt_in, location_key, created_at, updated_at)
-         VALUES (?, ?, 'earthmc_api', ?, ?, ?, 'published', 'unverified', NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`
+         VALUES (?, ?, 'earthmc_api', ?, ?, '', 'published', 'unverified', NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, 'minecraft:overworld', 1, 0, ?, ?, ?)`
       ).run(
         conn.user_id, connectionId, conn.player_name, slug,
-        `Lojas de placas de ${conn.player_name}`,
-        syncAt, primary?.townName ?? null, primary?.nationName ?? null,
-        primary?.x ?? null, primary?.y ?? null, primary?.z ?? null, primary?.world ?? "minecraft:overworld",
-        `player:${playerUuid}`, syncAt, syncAt
+        syncAt, `player:${playerUuid}`, syncAt, syncAt
       );
       shopId = Number(res.lastInsertRowid);
     } else {
+      // Preserva nome, descrição, coordenadas, town/nação, banner/ícone, verificação e visibilidade do dono.
       db.query(
-        `UPDATE shops SET display_name = ?, last_verified_sync_at = ?, town_name = ?, nation_name = ?, x = ?, y = ?, z = ?, world = ?, status = 'published', location_key = ?, updated_at = ? WHERE id = ?`,
-      ).run(
-        conn.player_name, syncAt, primary?.townName ?? null, primary?.nationName ?? null,
-        primary?.x ?? null, primary?.y ?? null, primary?.z ?? null, primary?.world ?? "minecraft:overworld",
-        `player:${playerUuid}`, syncAt, shopId
-      );
+        "UPDATE shops SET connection_id = ?, source = 'earthmc_api', last_verified_sync_at = ?, updated_at = ? WHERE id = ?"
+      ).run(connectionId, syncAt, syncAt, shopId);
     }
-    // Consolida lojas duplicadas antigas do mesmo dono nesta loja.
+    // Consolida lojas antigas de placas do mesmo dono nesta loja.
     for (const e of extras) db.query("DELETE FROM shops WHERE id = ?").run(e.id);
 
     db.query("DELETE FROM shop_items WHERE shop_id = ?").run(shopId);
-    for (const row of itemRows) {
-      const l = row.listing;
+    for (const l of listings) {
       db.query(
-        `INSERT INTO shop_items (shop_id, item, item_name, type, price, amount, stock, is_approximate, updated_at, x, y, z, world, town_name, nation_name, location_key)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO shop_items (shop_id, item, item_name, type, price, amount, stock, is_approximate, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
       ).run(
         shopId,
         String(l.item || l.item_name || "ITEM"),
@@ -302,8 +204,7 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
         Number(l.price) || 0,
         Number(l.amount) || 1,
         Number(l.stock) || 0,
-        syncAt,
-        row.x, row.y, row.z, row.world, row.townName, row.nationName, row.key
+        syncAt
       );
     }
     recordShopPrices(shopId, syncAt);
@@ -318,7 +219,7 @@ export async function syncConnectionShops(connectionId: number, opts: { force?: 
   });
   tx();
 
-  return { syncedAt: syncAt, listings: listings.length, shops: 1, townResolved };
+  return { syncedAt: syncAt, listings: listings.length, shops: 1, townResolved: 0 };
 }
 
 /** Vincula uma API key ao usuário: valida jogador, guarda criptografada e sincroniza lojas. */

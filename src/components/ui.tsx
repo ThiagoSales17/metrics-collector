@@ -98,7 +98,7 @@ export function CopyCommand({ command, label = "Copiar comando" }: { command: st
 export function RoutePanel({ shop }: { shop: { town_name?: string | null; nation_name?: string | null; x?: number | null; y?: number | null; z?: number | null; world?: string; route_note?: string | null; tp?: { primary: string; condition: string; alternative: string | null; alternativeCondition: string | null } | null } }) {
   const hasCoords = shop.x != null && shop.z != null;
   const mapUrl = hasCoords
-    ? `https://map.earthmc.net/?world=${encodeURIComponent((shop.world || "minecraft:overworld").replace(":", "_"))}&x=${Math.round(shop.x!)}&y=${Math.round(shop.y ?? 64)}&z=${Math.round(shop.z!)}`
+    ? `https://earthmc.net/map?world=${encodeURIComponent((shop.world || "minecraft:overworld").replace(":", "_"))}&x=${Math.round(shop.x!)}&z=${Math.round(shop.z!)}&zoom=6`
     : null;
   return (
     <section className="route-panel" aria-labelledby="como-chegar-title">

@@ -94,7 +94,7 @@ export function LojasPage() {
                   {shop.icon_url && <img className="shop-icon shop-card-icon" src={shop.icon_url} alt={`Ícone de ${shop.display_name}`} loading="lazy" />}
                   <h2><Link to={`/dashboard/lojas/${shop.slug}`}>{shop.display_name}</Link></h2>
                 </div>
-                <p className="shop-location"><MapPin size={14} /> {shop.town_name || "Local não informado"}{shop.nation_name ? ` · ${shop.nation_name}` : ""}{shop.locationCount > 1 ? ` · ${shop.locationCount} localizações` : ""}</p>
+                <p className="shop-location"><MapPin size={14} /> {shop.town_name || "Local não informado"}{shop.nation_name ? ` · ${shop.nation_name}` : ""}</p>
                 <p className="shop-desc">{shop.description || "Sem descrição."}</p>
                 {shop.topItems?.length > 0 && (
                   <ul className="shop-items-preview">

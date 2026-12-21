@@ -52,34 +52,12 @@ export function ratingAggregate(shopId: number) {
 
 function itemsForShop(shopId: number) {
   return db.query(
-    "SELECT id, item, item_name, type, price, amount, stock, is_approximate, updated_at, x, y, z, world, town_name, nation_name, location_key FROM shop_items WHERE shop_id = ? ORDER BY type DESC, item_name COLLATE NOCASE"
+    "SELECT id, item, item_name, type, price, amount, stock, is_approximate, updated_at FROM shop_items WHERE shop_id = ? ORDER BY type DESC, item_name COLLATE NOCASE"
   ).all(shopId) as any[];
 }
 
 function decorateShop(row: any, viewerId?: number | null) {
   const items = itemsForShop(row.id);
-  const locationsMap = new Map<string, { key: string; x: any; y: any; z: any; world: string; town_name: string | null; nation_name: string | null; items: number }>();
-  for (const it of items) {
-    const hasCoords = it.x != null && it.z != null;
-    const world = it.world || row.world || "minecraft:overworld";
-    const key = it.location_key || (hasCoords ? `${world}:${Math.floor(Number(it.x) / 16)}:${Math.floor(Number(it.z) / 16)}` : `shop:${row.id}`);
-    let loc = locationsMap.get(key);
-    if (!loc) {
-      loc = {
-        key,
-        x: hasCoords ? it.x : row.x,
-        y: it.y != null ? it.y : row.y,
-        z: hasCoords ? it.z : row.z,
-        world,
-        town_name: it.town_name || row.town_name || null,
-        nation_name: it.nation_name || row.nation_name || null,
-        items: 0
-      };
-      locationsMap.set(key, loc);
-    }
-    loc.items += 1;
-  }
-  const locations = [...locationsMap.values()].sort((a, b) => b.items - a.items);
   const rating = ratingAggregate(row.id);
   const isOwner = Boolean(viewerId && row.owner_user_id === viewerId);
   const owner = row.owner_user_id ? db.query("SELECT name FROM users WHERE id = ?").get(row.owner_user_id) as { name: string } | null : null;
@@ -91,8 +69,6 @@ function decorateShop(row: any, viewerId?: number | null) {
     items,
     itemCount: items.length,
     topItems: items.slice(0, 4),
-    locations,
-    locationCount: locations.length,
     rating,
     tp: tpForShop(row),
     verified_by_name: row.verified_by_user_id
