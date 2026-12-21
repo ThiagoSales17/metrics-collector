@@ -244,8 +244,8 @@ export async function runCollection(reason = "agendada"): Promise<CollectorStatu
 
 function acquireCollectorLock(): boolean {
   try {
-    const row = db.query("SELECT pg_try_advisory_lock(?) AS ok", COLLECTOR_LOCK_ID).get() as { ok?: number | boolean } | null;
-    return Number(row?.ok) === 1 || row?.ok === true;
+    const row = db.query("SELECT pg_try_advisory_lock(?) AS ok", COLLECTOR_LOCK_ID).get() as { ok?: number | boolean | string } | null;
+    return row?.ok === true || row?.ok === "t" || Number(row?.ok) === 1;
   } catch {
     return true;
   }
