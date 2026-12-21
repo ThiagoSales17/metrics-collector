@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   BookOpen,
   CircleDollarSign,
-  Info,
   LockKeyhole,
   RefreshCw,
   Scale,
@@ -90,22 +89,18 @@ const scopes = [
 
 const steps = [
   {
-    number: "01",
     title: "Coleta oficial",
-    text: "Snapshots públicos da API v4 do EarthMC quando há chave configurada; coleta agendada a cada 15 minutos."
+    text: "Snapshots públicos da API v4 do EarthMC quando há chave configurada; coleta agendada a cada 5 minutos."
   },
   {
-    number: "02",
     title: "Agregação por timeframe",
     text: "Observações reais viram buckets 10m/1h/4h/1D/1W. Buckets sem dados não existem e barras de um ponto são sinalizadas."
   },
   {
-    number: "03",
     title: "Indicadores testados",
     text: "SMA, EMA, Bollinger, RSI, MACD, volatilidade, HHI e índice de preços têm fórmulas explícitas e mínimo de histórico."
   },
   {
-    number: "04",
     title: "Limites honestos",
     text: "Opt-out, ouro físico, lojas não conectadas e preços anunciados vs transações realizadas são separados na interface."
   }
@@ -190,7 +185,6 @@ export function LandingPage() {
             </div>
 
             <div className="wise-card-footer">
-              <span><Info size={12} /> {preview?.bars?.length || 0} barras reais · sem candles sintéticos</span>
               <Link to={dashboardTarget}>Abrir terminal <ArrowUpRight size={13} /></Link>
             </div>
           </div>
@@ -312,8 +306,7 @@ export function LandingPage() {
           </div>
           <div className="wise-steps-grid">
             {steps.map((step) => (
-              <article key={step.number} className="wise-step-card">
-                <span>{step.number}</span>
+              <article key={step.title} className="wise-step-card">
                 <h3>{step.title}</h3>
                 <p>{step.text}</p>
               </article>

@@ -837,7 +837,7 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .wise-change.down { color: var(--tv-down); }
 .wise-card-chart { position: relative; background: var(--tv-bg); border: 1px solid var(--tv-border); border-radius: 16px; overflow: hidden; min-height: 276px; }
 .wise-card-chart .tv-chart-empty { border: 0; margin: 0; min-height: 276px; }
-.wise-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 4px 2px; color: var(--tv-muted); font-family: var(--mono); font-size: 0.56rem; }
+.wise-card-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; padding: 12px 4px 2px; color: var(--tv-muted); font-family: var(--mono); font-size: 0.56rem; }
 .wise-card-footer span, .wise-card-footer a { display: inline-flex; align-items: center; gap: 5px; }
 .wise-card-footer a { color: var(--tv-text-strong); text-decoration: none; font-weight: 700; }
 .wise-card-footer a:hover { text-decoration: underline; }
@@ -901,9 +901,8 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .wise-side-tags span { padding: 4px 8px; border-radius: 999px; border: 1px solid var(--tv-border-strong); background: var(--tv-bg-soft); color: var(--tv-muted); font-family: var(--mono); font-size: 0.55rem; font-weight: 700; }
 
 .wise-steps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.wise-step-card { background: var(--tv-surface); border: 1px solid var(--tv-border); border-radius: 20px; padding: 22px; min-height: 210px; display: flex; flex-direction: column; gap: 10px; }
-.wise-step-card > span { color: var(--tv-faint); font-family: var(--mono); font-size: 0.66rem; font-weight: 700; }
-.wise-step-card h3 { color: var(--tv-text-strong); font-size: 1rem; margin: auto 0 0; font-weight: 700; }
+.wise-step-card { background: var(--tv-surface); border: 1px solid var(--tv-border); border-radius: 20px; padding: 28px 24px; min-height: 210px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; }
+.wise-step-card h3 { color: var(--tv-text-strong); font-size: 1rem; margin: 0; font-weight: 700; }
 .wise-step-card p { color: var(--tv-muted); font-size: 0.78rem; line-height: 1.55; margin: 0; }
 .wise-trust-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
 .wise-trust-grid > div { display: flex; align-items: flex-start; gap: 10px; padding: 15px 16px; border: 1px solid var(--tv-border); border-radius: 16px; background: var(--tv-bg); }
