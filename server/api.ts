@@ -306,11 +306,22 @@ function bolsaOverview(url: URL, user: User | null) {
       bars: gBars.bars
     } : null;
   }
+  const counts = { global: 0, nation: 0, town: 0, shop: 0 } as Record<string, number>;
+  for (const d of decorated) counts[d.kind] = (counts[d.kind] || 0) + 1;
+  const totalVolume = decorated.reduce((acc, d) => acc + (d.volumeGold || 0), 0);
+  const topGainers = decorated.slice().sort((a, b) => b.changePct - a.changePct).slice(0, 5);
+  const topLosers = decorated.slice().sort((a, b) => a.changePct - b.changePct).slice(0, 5);
+  const watchlist = decorated.filter((d) => d.watchlisted).slice(0, 6);
   return {
     scope,
     period,
     global: globalCard,
     breadth: { up: positive, down: negative, flat, total: decorated.length },
+    counts,
+    totalVolume: Math.round(totalVolume * 100) / 100,
+    topGainers,
+    topLosers,
+    watchlist,
     total,
     page,
     perPage,

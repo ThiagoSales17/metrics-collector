@@ -86,7 +86,7 @@ export function CandlestickChart({
     max += padding;
     const y = (v: number) => padT + ((max - v) / (max - min)) * plotH;
     const slot = plotW / bars.length;
-    const bodyW = Math.max(2, Math.min(mini ? 5 : 22, slot * 0.62));
+    const bodyW = Math.max(2, Math.min(mini ? 5 : 34, slot * 0.62));
     const maxVol = Math.max(1, ...bars.map((b) => b.volume_gold || 0));
     const volumeTop = padT + plotH + gap;
     const maxTicks = Math.min(5, Math.max(2, Math.floor(plotH / 60)));
@@ -157,7 +157,7 @@ export function CandlestickChart({
           const cls = flat ? "flat" : up ? "up" : "down";
           const top = chart.y(Math.max(b.open, b.close));
           const bottom = chart.y(Math.min(b.open, b.close));
-          const bodyH = Math.max(1.4, bottom - top);
+          const bodyH = Math.max(mini ? 2 : 10, bottom - top);
           const volH = chart.volumeH ? ((b.volume_gold || 0) / chart.maxVol) * chart.volumeH : 0;
           return (
             <g key={b.bucket_start} className={`candle ${cls} ${hover === i ? "hovered" : ""}`}>

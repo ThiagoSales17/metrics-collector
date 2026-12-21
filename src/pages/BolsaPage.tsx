@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Search, Star, TrendingUp, TrendingDown, Minus, Info } from "lucide-react";
+import { ArrowUpRight, Info, Minus, Search, Star, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { changeClass, fmtCompact, fmtDate, fmtInt, fmtNum } from "../format";
+import { changeClass, fmtCompact, fmtDate, fmtNum } from "../format";
 import { CandlestickChart } from "../components/charts";
 import { EmptyState, ErrorBox, KindBadge, Loading, SectionHead } from "../components/ui";
 
@@ -27,6 +27,26 @@ export function coverageLabel(a: any): string {
   if (a.kind === "shop" || c.source) return c.verified ? "loja verificada" : "loja declarada";
   if (c.activityIncluded) return `macro + ${c.verifiedShops || 1} loja${c.verifiedShops === 1 ? "" : "s"}`;
   return "macro";
+}
+
+function MoverList({ title, items, tone }: { title: string; items: any[]; tone: "green" | "red" }) {
+  return (
+    <div className="movers-col">
+      <h3>{title}</h3>
+      {items.length === 0 ? <p className="muted small">Sem ativos com variação neste período.</p> : (
+        <ul className="mover-list">
+          {items.map((a: any) => (
+            <li key={a.ticker}>
+              <Link to={`/bolsa/${a.ticker}`} className="mover-link">
+                <span className="mover-name"><strong>{a.ticker}</strong><small>{a.name}</small></span>
+                <span className={`change-block ${a.changePct >= 0 ? "up" : "down"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export function BolsaPage() {
@@ -56,32 +76,119 @@ export function BolsaPage() {
     if (!user) return;
     try {
       await api(`/api/bolsa/watchlist/${ticker}`, { method: current ? "DELETE" : "POST" });
-      setData((d: any) => d ? { ...d, items: d.items.map((x: any) => x.ticker === ticker ? { ...x, watchlisted: !current } : x) } : d);
+      await load();
     } catch {}
   }
 
   const g = data?.global;
-  const breadth = data?.breadth;
-  const total = breadth?.total || 0;
+  const breadth = data?.breadth || { up: 0, down: 0, flat: 0, total: 0 };
+  const total = breadth.total || 0;
   const pctUp = total ? (breadth.up / total) * 100 : 0;
   const pctFlat = total ? (breadth.flat / total) * 100 : 0;
   const pctDown = total ? (breadth.down / total) * 100 : 0;
+  const counts = data?.counts || {};
+  const gainers = (data?.topGainers || []).filter((a: any) => a.changePct > 0.0001);
+  const losers = (data?.topLosers || []).slice().reverse().filter((a: any) => a.changePct < -0.0001);
 
   return (
     <div className="container page bolsa-page">
-      <header className="page-header bolsa-header">
+      <header className="page-header bolsa-dash-header">
         <div>
-          <span className="eyebrow"><TrendingUp size={14} /> Bolsa de índices · dados observados</span>
-          <h1>O mercado do EarthMC,<br /><em>em pontos.</em></h1>
-          <p className="page-lede">
-            Global, Nações, Towns e Lojas registradas. Cada candle usa observações reais de snapshots e da atividade das lojas — sem candles inventados, sem book fictício.
-          </p>
+          <span className="eyebrow"><TrendingUp size={14} /> Bolsa de índices · dashboard</span>
+          <h1>Dashboard da <em>Bolsa</em></h1>
+          <p className="page-lede">Global, Nações, Towns e Lojas registradas em um só pregão. Candles OHLC calculados com observações reais; volume é a soma das vendas rastreadas — sem candles inventados e sem book fictício.</p>
         </div>
         <div className="disclaimer-box">
           <Info size={16} />
           <p>Índices sintéticos em pontos (base 100). Não são ações, não movem gold e não são recomendação de investimento.</p>
         </div>
       </header>
+
+      <section className="dash-kpi-grid" aria-label="Resumo da Bolsa">
+        <div className="dash-kpi black">
+          <span className="dash-kpi-label">Índice Global · ETG</span>
+          <strong className="dash-kpi-value">{g ? fmtNum(g.level, 2) : "—"}</strong>
+          {g && <span className={`change-block ${g.changePct >= 0 ? "up" : "down"}`}>{g.changePct >= 0 ? "+" : ""}{fmtNum(g.changePct, 2)}%</span>}
+          <small>{g ? `última observação ${fmtDate(g.ts, true)}` : "sem observação"}</small>
+        </div>
+        <div className="dash-kpi green">
+          <span className="dash-kpi-label">Altas no período</span>
+          <strong className="dash-kpi-value">{breadth.up}</strong>
+          <small>{total ? `${fmtNum(pctUp, 1)}% dos ativos` : "sem ativos"}</small>
+        </div>
+        <div className="dash-kpi red">
+          <span className="dash-kpi-label">Baixas no período</span>
+          <strong className="dash-kpi-value">{breadth.down}</strong>
+          <small>{total ? `${fmtNum(pctDown, 1)}% dos ativos` : "sem ativos"}</small>
+        </div>
+        <div className="dash-kpi white">
+          <span className="dash-kpi-label">Ativos rastreados</span>
+          <strong className="dash-kpi-value">{data?.total ?? 0}</strong>
+          <small>{counts.nation || 0} nações · {counts.town || 0} towns · {counts.shop || 0} lojas · volume {fmtCompact(data?.totalVolume || 0)} gold</small>
+        </div>
+      </section>
+
+      <div className="bolsa-dash-grid">
+        <section className="dash-chart-panel" aria-labelledby="etg-dash-title">
+          <div className="dash-chart-head">
+            <div>
+              <div className="ticker-row"><span className="ticker">ETG</span><KindBadge kind="global" /></div>
+              <h2 id="etg-dash-title">{g?.name || "Índice Global"}</h2>
+            </div>
+            <div className="dash-chart-controls">
+              <div className="segmented dark" aria-label="Período do gráfico">
+                {periods.map((p) => (
+                  <button key={p.key} type="button" className={period === p.key ? "active" : ""} onClick={() => { setPeriod(p.key); setPage(1); }}>{p.label}</button>
+                ))}
+              </div>
+              {g && <div className="dash-chart-level"><strong>{fmtNum(g.level, 2)}</strong><span className={changeClass(g.changePct)}>{g.changePct >= 0 ? "+" : ""}{fmtNum(g.changePct, 2)}%</span></div>}
+            </div>
+          </div>
+          <CandlestickChart bars={g?.bars || []} height={370} emptyLabel="Índice Global sem observações." />
+          <div className="dash-chart-foot">
+            <span>Base 100 em {fmtDate(g?.bars?.[0]?.bucket_start)} · {g?.bars?.length || 0} barras reais · {g?.coverage?.dimensions?.join(" · ") || "macro"}</span>
+            <Link to="/bolsa/ETG" className="text-link light">Abrir ativo ETG <ArrowUpRight size={14} /></Link>
+          </div>
+        </section>
+
+        <aside className="dash-side">
+          <section className="panel breadth-panel">
+            <div className="panel-head"><h3>Força do mercado</h3><span className="metric-chip">{total} ativos</span></div>
+            <div className="breadth-blocks">
+              <div className="breadth-block green"><span><TrendingUp size={13} /> Altas</span><strong>{breadth.up}</strong></div>
+              <div className="breadth-block black"><span><Minus size={13} /> Estáveis</span><strong>{breadth.flat}</strong></div>
+              <div className="breadth-block red"><span><TrendingDown size={13} /> Baixas</span><strong>{breadth.down}</strong></div>
+            </div>
+            <div className="breadth-bar" aria-label={`${breadth.up} altas, ${breadth.flat} estáveis, ${breadth.down} baixas`}>
+              <span className="up" style={{ width: `${pctUp}%` }} />
+              <span className="flat" style={{ width: `${pctFlat}%` }} />
+              <span className="down" style={{ width: `${pctDown}%` }} />
+            </div>
+            <p className="muted small">Variação contra a observação anterior disponível no período selecionado. Bases pequenas podem oscilar bastante.</p>
+          </section>
+
+          <section className="panel movers-panel">
+            <div className="panel-head"><h3>Movimentações</h3><span className="panel-note">maiores variações do escopo</span></div>
+            <div className="movers-grid">
+              <MoverList title="Maiores altas" items={gainers} tone="green" />
+              <MoverList title="Maiores baixas" items={losers} tone="red" />
+            </div>
+          </section>
+
+          <section className="panel watchlist-mini">
+            <div className="panel-head"><h3>Watchlist</h3><Link to="/minha-loja" className="text-link">{user ? "Minha conta" : "Entrar"} <ArrowUpRight size={13} /></Link></div>
+            {user && data?.watchlist?.length ? (
+              <ul className="watchlist-rows">
+                {data.watchlist.map((a: any) => (
+                  <li key={a.ticker}><Link to={`/bolsa/${a.ticker}`}><strong>{a.ticker}</strong><span>{a.name}</span></Link><span className={`change-block ${a.changePct >= 0 ? "up" : "down"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span></li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">{user ? "Marque ativos com a estrela no board para acompanhar aqui." : "Entre na sua conta e use a estrela no board para montar sua watchlist."}</p>
+            )}
+          </section>
+        </aside>
+      </div>
 
       <div className="bolsa-toolbar">
         <div className="segmented" role="tablist" aria-label="Tipo de ativo">
@@ -92,81 +199,28 @@ export function BolsaPage() {
           ))}
         </div>
         <div className="toolbar-right">
-          <div className="segmented subtle" aria-label="Período">
-            {periods.map((p) => (
-              <button key={p.key} type="button" className={period === p.key ? "active" : ""} onClick={() => { setPeriod(p.key); setPage(1); }}>{p.label}</button>
-            ))}
-          </div>
           <label className="search-field">
             <Search size={15} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar ticker ou nome…" aria-label="Buscar ativo" />
           </label>
+          <select className="select" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} aria-label="Ordenar ativos">
+            <option value="change">Maior variação</option>
+            <option value="level">Maior nível</option>
+            <option value="size">Maior população</option>
+            <option value="volume">Maior volume</option>
+            <option value="name">Nome A–Z</option>
+          </select>
         </div>
       </div>
 
       {error && <ErrorBox message={error} onRetry={load} />}
-      {loading && !data && <Loading label="Carregando a Bolsa…" />}
+      {loading && !data && <Loading label="Carregando o dashboard da Bolsa…" />}
 
-      {g && (
-        <section className="bolsa-hero-card" aria-labelledby="etg-title">
-          <div className="bolsa-hero-main">
-            <div className="bolsa-hero-head">
-              <div>
-                <div className="ticker-row"><span className="ticker">{g.ticker}</span><KindBadge kind="global" /></div>
-                <h2 id="etg-title">{g.name}</h2>
-                <span className="bolsa-updated">Última observação: {fmtDate(g.ts, true)}</span>
-              </div>
-              <div className="bolsa-level">
-                <strong>{fmtNum(g.level, 2)}</strong>
-                <span className={changeClass(g.changePct)}>{g.changePct >= 0 ? "+" : ""}{fmtNum(g.changePct, 2)}%</span>
-              </div>
-            </div>
-            <CandlestickChart bars={g.bars || []} height={340} emptyLabel="Índice Global sem observações." />
-            <div className="bolsa-chart-foot">
-              <span>Base 100 em {fmtDate(g.bars?.[0]?.bucket_start)}</span>
-              <span>{g.bars?.length || 0} barras reais · {g.coverage?.dimensions?.join(" · ") || "macro"}</span>
-              <Link to="/bolsa/ETG" className="text-link light">Abrir ativo <ArrowUpRight size={14} /></Link>
-            </div>
-          </div>
-          <aside className="bolsa-hero-side">
-            <div>
-              <span className="eyebrow light">Força do mercado</span>
-              <h3>Altas, baixas e estáveis</h3>
-              <div className="breadth-numbers">
-                <span className="up"><TrendingUp size={14} /> {breadth?.up ?? 0} altas</span>
-                <span className="flat"><Minus size={14} /> {breadth?.flat ?? 0} estáveis</span>
-                <span className="down"><TrendingDown size={14} /> {breadth?.down ?? 0} baixas</span>
-              </div>
-              <div className="breadth-bar" aria-label={`${breadth?.up ?? 0} altas, ${breadth?.flat ?? 0} estáveis, ${breadth?.down ?? 0} baixas`}>
-                <span className="up" style={{ width: `${pctUp}%` }} />
-                <span className="flat" style={{ width: `${pctFlat}%` }} />
-                <span className="down" style={{ width: `${pctDown}%` }} />
-              </div>
-              <p className="muted small">{total} ativos no escopo selecionado. Variação contra a observação anterior disponível.</p>
-            </div>
-            <div className="coverage-note">
-              <span className="eyebrow light">Cobertura do índice</span>
-              <p>Macro: saldos observados, população e território. Atividade e oferta entram só quando há lojas verificadas opt-in com cobertura mínima.</p>
-              <Link to="/metodologia" className="text-link light">Como o índice é calculado <ArrowUpRight size={14} /></Link>
-            </div>
-          </aside>
-        </section>
-      )}
-
-      <section className="section-block">
+      <section className="section-block bolsa-board-section">
         <SectionHead
           kicker="Board de ativos"
           title={scope === "shop" ? "Lojas na Bolsa" : scope === "global" ? "Índice Global" : "Ativos por escopo"}
-          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · variação contra a observação anterior disponível · período: ${periods.find((p) => p.key === period)?.label}. Bases pequenas podem ter variações percentuais extremas.`}
-          action={
-            <select className="select" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} aria-label="Ordenar ativos">
-              <option value="change">Maior variação</option>
-              <option value="level">Maior nível</option>
-              <option value="size">Maior população</option>
-              <option value="volume">Maior volume</option>
-              <option value="name">Nome A–Z</option>
-            </select>
-          }
+          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · variação contra a observação anterior disponível · período: ${periods.find((p) => p.key === period)?.label}`}
         />
         {loading && data && <div className="inline-loading"><span className="spinner" /> Atualizando board…</div>}
         {!loading && data?.items?.length === 0 && (
@@ -193,7 +247,7 @@ export function BolsaPage() {
                       <td><Link to={`/bolsa/${a.ticker}`} className="asset-name">{a.name}<small>{a.subtitle}</small></Link></td>
                       <td><KindBadge kind={a.kind} /></td>
                       <td className="num mono">{fmtNum(a.level, 2)}</td>
-                      <td className={`num mono ${changeClass(a.changePct)}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</td>
+                      <td className="num"><span className={`change-block ${a.changePct > 0.0001 ? "up" : a.changePct < -0.0001 ? "down" : "flat"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span></td>
                       <td className="num mono">{a.volumeGold > 0 ? `${fmtCompact(a.volumeGold)} gold` : <span className="muted">—</span>}</td>
                       <td><span className="coverage-pill">{coverageLabel(a)}</span></td>
                       <td>
@@ -224,7 +278,7 @@ export function BolsaPage() {
       <section className="section-block bolsa-legend">
         <div className="legend-grid">
           <div><h3><span className="swatch up" /> Alta</h3><p>Fechamento acima da abertura da barra. O número exibido no board compara a última observação com a anterior disponível.</p></div>
-          <div><h3><span className="swatch down" /> Baixa</h3><p>Fechamento abaixo da abertura. Cores nunca são o único sinal: há setas, sinais +/− e valores numéricos.</p></div>
+          <div><h3><span className="swatch down" /> Baixa</h3><p>Fechamento abaixo da abertura. Cores nunca são o único sinal: há sinais +/− e valores numéricos.</p></div>
           <div><h3><span className="swatch flat" /> Estável / sem nova coleta</h3><p>Quando não há nova observação no período, a barra fica plana e sinalizada. O motor não inventa oscilação.</p></div>
         </div>
       </section>

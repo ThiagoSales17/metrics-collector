@@ -1,11 +1,16 @@
-# Identidade e ativos
+# Identidade e design system
 
 - **Nome:** EconomyTracker.
-- **Direção visual escolhida:** Atlas Econômico — editorial-cartográfico; papel quente, tinta verde-escura, ferrugem e ocre; serifada Newsreader para display, Instrument Sans para leitura e JetBrains Mono para números/tickers.
-- **Ativos oficiais usados (com disclaimer de fã):**
-  - `public/earthmc-logo.avif` — logo oficial de `https://earthmc.net/img/logo.avif`, usado no rodapé como fonte dos dados.
-  - `public/earthmc-globe.webp` — imagem oficial `https://earthmc.net/img/dynglobe.webp`, usada no hero do dashboard como contexto geográfico.
-  - `public/earthmc-market.avif` — imagem oficial de mercado baixada para referência; não usada na UI final.
-- **Não copiado:** marca, textos, CSS ou identidade visual do ShopWatch. O ShopWatch foi usado apenas como referência funcional.
-- **Anti-slop:** sem gradientes roxo/azul neon, sem emojis como ícones, sem cards com borda lateral colorida, sem SVG desenhando cenários/personagens, sem estatísticas fictícias. Cores de alta/baixa sempre acompanhadas de sinal +/− e forma.
-- **Gráficos:** SVG próprio (Lorenz, distribuição, linha, candlestick OHLC + volume) com eixos, unidades, tooltip e tabela alternativa; escala logarítmica rotulada; sem candles inventados ou book fictício.
+- **Direção:** bolsa/terminal editorial em preto e branco, com blocos sólidos vermelhos e verdes. Sem gradientes decorativos, sem sombras suaves, sem cantos arredondados, sem emojis como ícones e sem estética de dashboard SaaS.
+- **Paleta:**
+  - tinta `#0a0a0a` e papel `#f4f2ea` / branco `#ffffff` como base;
+  - verde `#0e8f4d` para alta, verificado, disponível e blocos positivos;
+  - vermelho `#e5372c` para baixa, alerta, ação primária e blocos negativos;
+  - cinza `#62625b` apenas para texto secundário.
+- **Tipografia:**
+  - display: **Archivo Black** (títulos em caixa alta, tracking apertado);
+  - corpo: **Instrument Sans Variable**;
+  - dados/tickers: **JetBrains Mono Variable** com `tabular-nums`.
+- **Componentes:** bordas de 2px, blocos de KPI sólidos (preto/branco/verde/vermelho), botões retangulares com deslocamento duro no hover, tabelas com cabeçalho preto e células de variação em blocos verdes/vermelhos, selo Verificada verde e Não verificada branco com contorno.
+- **Gráficos:** SVG próprio. Candlestick (velas japonesas) com corpo verde/vermelho, pavio, linha de fechamento, volume no painel inferior, tooltip OHLC e tabela alternativa. Lorenz em preto com área verde e anotação vermelha; distribuição em barras verdes; linhas históricas em verde/vermelho. Nada de candles inventados ou book fictício.
+- **Ativos oficiais (com disclaimer de fã):** `public/earthmc-logo.avif` no rodapé; `public/earthmc-globe.webp` e `public/earthmc-market.avif` mantidos como referência. O ShopWatch foi referência apenas funcional, sem cópia de marca, textos ou CSS.

@@ -19,7 +19,7 @@ export function DashboardPage() {
     try {
       const [ov, bs] = await Promise.all([
         api<Overview>("/api/overview"),
-        api<any>("/api/bolsa/overview?scope=global&period=all")
+        api<any>("/api/bolsa/overview?scope=all&period=all")
       ]);
       setData(ov); setBolsa(bs);
     } catch (e) { setError(e instanceof Error ? e.message : "Erro ao carregar"); }
@@ -52,7 +52,7 @@ export function DashboardPage() {
               Sem números inventados: cada gráfico mostra de onde veio, qual a cobertura e o que ficou de fora.
             </p>
             <div className="hero-actions">
-              <Link to="/bolsa" className="btn btn-primary">Abrir a Bolsa <ArrowUpRight size={16} /></Link>
+              <Link to="/bolsa" className="btn btn-primary">Abrir dashboard da Bolsa <ArrowUpRight size={16} /></Link>
               <Link to="/lojas" className="btn btn-outline">Explorar lojas</Link>
             </div>
             <div className="hero-meta">
@@ -62,13 +62,32 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="hero-visual">
-            <div className="globe-card">
-              <img src="/earthmc-globe.webp" alt="Mapa do EarthMC representado como um globo" />
-              <div className="globe-caption">
-                <span className="eyebrow">Mapa oficial · EarthMC</span>
-                <p>Território, comércio e ouro se movem juntos. O observatório traduz esse movimento em indicadores.</p>
+            {bolsa?.global ? (
+              <div className="hero-market">
+                <div className="hero-market-head">
+                  <div>
+                    <span className="ticker">ETG · BOLSA</span>
+                    <strong>{bolsa.global.name}</strong>
+                  </div>
+                  <div className="hero-market-level">
+                    <strong>{fmtNum(bolsa.global.level, 2)}</strong>
+                    <span className={`change-block ${bolsa.global.changePct >= 0 ? "up" : "down"}`}>{bolsa.global.changePct >= 0 ? "+" : ""}{fmtNum(bolsa.global.changePct, 2)}%</span>
+                  </div>
+                </div>
+                <CandlestickChart bars={bolsa.global.bars || []} height={260} />
+                <div className="hero-market-blocks">
+                  <div className="market-block green"><span>ALTAS</span><strong>{bolsa.breadth?.up ?? 0}</strong></div>
+                  <div className="market-block red"><span>BAIXAS</span><strong>{bolsa.breadth?.down ?? 0}</strong></div>
+                  <div className="market-block black"><span>ATIVOS</span><strong>{bolsa.breadth?.total ?? 0}</strong></div>
+                </div>
+                <div className="hero-market-foot">
+                  <span>Base 100 · {fmtDate(bolsa.global.bars?.[0]?.bucket_start)}</span>
+                  <Link to="/bolsa" className="text-link light">Abrir dashboard da Bolsa <ArrowUpRight size={14} /></Link>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="hero-market hero-market-empty">Aguardando o primeiro snapshot da Bolsa.</div>
+            )}
           </div>
         </div>
       </section>
@@ -177,7 +196,7 @@ export function DashboardPage() {
                 Global, Nações, Towns e Lojas registradas. Os candles são calculados a partir de snapshots e da atividade das lojas opt-in — sem book fictício e sem candles inventados.
               </p>
               <div className="bolsa-teaser-actions">
-                <Link to="/bolsa" className="btn btn-light">Ver a Bolsa <ArrowUpRight size={16} /></Link>
+                <Link to="/bolsa" className="btn btn-light">Abrir dashboard da Bolsa <ArrowUpRight size={16} /></Link>
                 <Link to="/metodologia" className="text-link light">Metodologia dos índices</Link>
               </div>
             </div>
