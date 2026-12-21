@@ -1,0 +1,710 @@
+import { db, nowIso, getState, setState } from "./db";
+import {
+  clearSessionCookie,
+  createSession,
+  destroySession,
+  getUser,
+  loginUser,
+  publicUser,
+  registerUser,
+  sessionCookie,
+  type User
+} from "./auth";
+import { getCollectorStatus, runCollection } from "./collector";
+import { connectPlayer, EarthMcError, syncConnectionShops } from "./earthmc";
+import { ensureShopAsset, getAssetByTicker, rebuildBarsForAsset, refreshShopObservation } from "./bolsa";
+import {
+  createManualShop,
+  deleteReview,
+  deleteShop,
+  getOwnedShops,
+  getPublicShop,
+  getPublicShopById,
+  listPublicShops,
+  respondReview,
+  setShopVisibility,
+  updateShop,
+  upsertReview
+} from "./shops";
+
+export const json = (data: unknown, init: ResponseInit = {}) =>
+  new Response(JSON.stringify(data), {
+    ...init,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...(init.headers || {}) }
+  });
+
+const err = (message: string, status = 400) => json({ error: message }, { status });
+
+async function readJson(req: Request): Promise<any> {
+  try {
+    return await req.json();
+  } catch {
+    return {};
+  }
+}
+
+function requireUser(req: Request): User {
+  const u = getUser(req);
+  if (!u) throw Object.assign(new Error("Faça login para continuar."), { status: 401 });
+  return u;
+}
+
+function parsePeriod(period: string | null): { ms: number; label: string } | null {
+  switch (period) {
+    case "24h": return { ms: 86400_000, label: "24h" };
+    case "7d": return { ms: 7 * 86400_000, label: "7d" };
+    case "30d": return { ms: 30 * 86400_000, label: "30d" };
+    case "90d": return { ms: 90 * 86400_000, label: "90d" };
+    case "all":
+    case null:
+    case "":
+      return null;
+    default: return { ms: 30 * 86400_000, label: "30d" };
+  }
+}
+
+function fmtPeriod(period: string | null) {
+  return period && ["24h", "7d", "30d", "90d", "all"].includes(period) ? period : "all";
+}
+
+// ---------- Overview / rankings / explorer ----------
+
+function latestSnapshot() {
+  return db.query("SELECT * FROM snapshots ORDER BY collected_at DESC LIMIT 1").get() as any;
+}
+
+function overviewHandler() {
+  const snap = latestSnapshot();
+  if (!snap) return { ready: false };
+  const server = db.query("SELECT * FROM server_stats WHERE snapshot_id = ?").get(snap.id) as any;
+  const metrics = JSON.parse(snap.metrics_json || "{}");
+  const history = db.query("SELECT id, collected_at, metrics_json FROM snapshots ORDER BY collected_at ASC").all() as any[];
+  const series = history.map((h) => {
+    const m = JSON.parse(h.metrics_json || "{}");
+    return {
+      ts: h.collected_at,
+      totalGold: m.totalGold ?? 0,
+      playerWealth: m.players?.total ?? 0,
+      townWealth: m.towns?.total ?? 0,
+      nationWealth: m.nations?.total ?? 0,
+      gini: m.players?.gini ?? 0,
+      top1: m.players?.top1 ?? 0,
+      top10: m.players?.top10 ?? 0,
+      median: m.players?.median ?? 0,
+      observed: m.totalPlayersObserved ?? 0
+    };
+  });
+  const topPlayers = db.query("SELECT name, balance, town_name, nation_name FROM players WHERE snapshot_id = ? ORDER BY balance DESC LIMIT 6").all(snap.id);
+  const topNations = db.query("SELECT name, balance, residents, towns, town_blocks FROM nations WHERE snapshot_id = ? ORDER BY balance DESC LIMIT 6").all(snap.id);
+  const topTowns = db.query("SELECT name, balance, residents, town_blocks, nation_name FROM towns WHERE snapshot_id = ? ORDER BY balance DESC LIMIT 6").all(snap.id);
+  const globalAsset = getAssetByTicker("ETG");
+  const globalObs = globalAsset
+    ? db.query("SELECT ts, level, coverage_json FROM market_observations WHERE asset_id = ? ORDER BY ts DESC LIMIT 2").all(globalAsset.id) as any[]
+    : [];
+  return {
+    ready: true,
+    snapshot: { id: snap.id, collectedAt: snap.collected_at, source: snap.source },
+    server: {
+      version: server?.version,
+      online: server?.online,
+      maxPlayers: server?.max_players,
+      residents: server?.residents,
+      nomads: server?.nomads,
+      towns: server?.towns,
+      nations: server?.nations,
+      townBlocks: server?.town_blocks
+    },
+    metrics,
+    series,
+    topPlayers,
+    topNations,
+    topTowns,
+    globalIndex: globalAsset && globalObs[0] ? { ticker: globalAsset.ticker, name: globalAsset.display_name, level: globalObs[0].level, ts: globalObs[0].ts, coverage: JSON.parse(globalObs[0].coverage_json || "{}") } : null,
+    collector: getCollectorStatus()
+  };
+}
+
+function rankingsHandler(url: URL) {
+  const snap = latestSnapshot();
+  if (!snap) return { ready: false };
+  const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") || 10)));
+  const topPlayers = db.query("SELECT name, balance, town_name, nation_name FROM players WHERE snapshot_id = ? ORDER BY balance DESC LIMIT ?").all(snap.id, limit);
+  const topTowns = db.query("SELECT name, balance, residents, town_blocks, nation_name, mayor_name, is_public FROM towns WHERE snapshot_id = ? ORDER BY balance DESC LIMIT ?").all(snap.id, limit);
+  const topNations = db.query("SELECT name, balance, residents, towns, town_blocks, capital, king FROM nations WHERE snapshot_id = ? ORDER BY balance DESC LIMIT ?").all(snap.id, limit);
+  const nationsPerCapita = db.query(
+    "SELECT name, balance, residents, towns, town_blocks, ROUND(balance * 1.0 / residents, 2) AS value FROM nations WHERE snapshot_id = ? AND residents > 0 ORDER BY value DESC LIMIT ?"
+  ).all(snap.id, limit);
+  const nationsPerBlock = db.query(
+    "SELECT name, balance, residents, town_blocks, ROUND(balance * 1.0 / town_blocks, 2) AS value FROM nations WHERE snapshot_id = ? AND town_blocks > 0 ORDER BY value DESC LIMIT ?"
+  ).all(snap.id, limit);
+  const townsPerBlock = db.query(
+    "SELECT name, balance, residents, town_blocks, nation_name, ROUND(balance * 1.0 / town_blocks, 2) AS value FROM towns WHERE snapshot_id = ? AND town_blocks > 0 ORDER BY value DESC LIMIT ?"
+  ).all(snap.id, limit);
+  return { ready: true, snapshot: snap.collected_at, topPlayers, topTowns, topNations, nationsPerCapita, nationsPerBlock, townsPerBlock };
+}
+
+function explorerHandler(url: URL) {
+  const snap = latestSnapshot();
+  if (!snap) return { ready: false };
+  const type = url.searchParams.get("type") || "players";
+  const q = (url.searchParams.get("q") || "").trim();
+  const page = Math.max(1, Number(url.searchParams.get("page") || 1));
+  const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get("perPage") || 25)));
+  const sortParam = url.searchParams.get("sort") || "balance";
+  const offset = (page - 1) * perPage;
+  if (type === "towns") {
+    const sortMap: Record<string, string> = { balance: "balance", residents: "residents", town_blocks: "town_blocks", name: "name" };
+    const sort = sortMap[sortParam] || "balance";
+    const where = q ? "AND name LIKE ?" : "";
+    const args = q ? [snap.id, `%${q}%`] : [snap.id];
+    const total = (db.query(`SELECT COUNT(*) AS n FROM towns WHERE snapshot_id = ? ${where}`).get(...args) as any).n;
+    const items = db.query(
+      `SELECT name, uuid, balance, residents, town_blocks, max_town_blocks, nation_name, mayor_name, is_public
+       FROM towns WHERE snapshot_id = ? ${where} ORDER BY ${sort} ${sort === "name" ? "ASC" : "DESC"} LIMIT ? OFFSET ?`
+    ).all(...args, perPage, offset);
+    return { ready: true, type, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)), items };
+  }
+  if (type === "nations") {
+    const sortMap: Record<string, string> = { balance: "balance", residents: "residents", towns: "towns", town_blocks: "town_blocks", name: "name" };
+    const sort = sortMap[sortParam] || "balance";
+    const where = q ? "AND name LIKE ?" : "";
+    const args = q ? [snap.id, `%${q}%`] : [snap.id];
+    const total = (db.query(`SELECT COUNT(*) AS n FROM nations WHERE snapshot_id = ? ${where}`).get(...args) as any).n;
+    const items = db.query(
+      `SELECT name, uuid, balance, residents, towns, town_blocks, capital, king,
+         CASE WHEN residents > 0 THEN ROUND(balance * 1.0 / residents, 2) ELSE 0 END AS per_capita
+       FROM nations WHERE snapshot_id = ? ${where} ORDER BY ${sort} ${sort === "name" ? "ASC" : "DESC"} LIMIT ? OFFSET ?`
+    ).all(...args, perPage, offset);
+    return { ready: true, type, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)), items };
+  }
+  const where = q ? "AND name LIKE ?" : "";
+  const args = q ? [snap.id, `%${q}%`] : [snap.id];
+  const total = (db.query(`SELECT COUNT(*) AS n FROM players WHERE snapshot_id = ? ${where}`).get(...args) as any).n;
+  const sort = sortParam === "name" ? "name" : "balance";
+  const items = db.query(
+    `SELECT name, uuid, balance, num_friends, town_name, nation_name FROM players WHERE snapshot_id = ? ${where}
+     ORDER BY ${sort} ${sort === "name" ? "ASC" : "DESC"} LIMIT ? OFFSET ?`
+  ).all(...args, perPage, offset);
+  return { ready: true, type, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)), items };
+}
+
+// ---------- Bolsa ----------
+
+function assetBars(assetId: number, period: string | null) {
+  const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(assetId) as any[];
+  if (!all.length) return { bars: [], anchor: null as string | null };
+  const anchor = all[all.length - 1].bucket_start as string;
+  const p = parsePeriod(period);
+  const start = p ? new Date(new Date(anchor).getTime() - p.ms).toISOString() : null;
+  let bars = start ? all.filter((b) => b.bucket_start >= start) : all;
+  if (bars.length > 360) {
+    // agrega por dia para não mandar séries gigantes ao browser
+    const byDay = new Map<string, any>();
+    for (const b of bars) {
+      const day = b.bucket_start.slice(0, 10);
+      const cur = byDay.get(day);
+      if (!cur) byDay.set(day, { ...b, bucket_start: `${day}T00:00:00.000Z` });
+      else {
+        cur.close = b.close; cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low);
+        cur.volume_gold += b.volume_gold || 0; cur.volume_units += b.volume_units || 0; cur.trade_count += b.trade_count || 0;
+      }
+    }
+    bars = [...byDay.values()];
+  }
+  return { bars, anchor };
+}
+
+function bolsaOverview(url: URL, user: User | null) {
+  const scope = url.searchParams.get("scope") || "global";
+  const period = fmtPeriod(url.searchParams.get("period"));
+  const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+  const sort = url.searchParams.get("sort") || "change";
+  const page = Math.max(1, Number(url.searchParams.get("page") || 1));
+  const perPage = Math.min(60, Math.max(1, Number(url.searchParams.get("perPage") || 24)));
+  const kinds = scope === "global" ? ["global"] : scope === "nation" ? ["nation"] : scope === "town" ? ["town"] : scope === "shop" ? ["shop"] : ["global", "nation", "town", "shop"];
+  const assets = db.query(`SELECT * FROM market_assets WHERE status = 'active' AND kind IN (${kinds.map(() => "?").join(",")})`).all(...kinds) as any[];
+  const filtered = q ? assets.filter((a) => `${a.ticker} ${a.display_name} ${a.subtitle || ""}`.toLowerCase().includes(q)) : assets;
+  const ids = filtered.map((a) => a.id);
+  const obsByAsset = new Map<number, any[]>();
+  if (ids.length) {
+    const rows = db.query(`SELECT asset_id, ts, level, coverage_json, n_components FROM market_observations WHERE asset_id IN (${ids.map(() => "?").join(",")}) ORDER BY ts ASC`).all(...ids) as any[];
+    for (const o of rows) {
+      if (!obsByAsset.has(o.asset_id)) obsByAsset.set(o.asset_id, []);
+      obsByAsset.get(o.asset_id)!.push(o);
+    }
+  }
+  const watchSet = new Set<string>();
+  if (user) {
+    const w = db.query("SELECT a.ticker FROM market_watchlist w JOIN market_assets a ON a.id = w.asset_id WHERE w.user_id = ?").all(user.id) as Array<{ ticker: string }>;
+    for (const r of w) watchSet.add(r.ticker);
+  }
+  const p = parsePeriod(period);
+  const decorated = filtered.map((a) => {
+    const obs = obsByAsset.get(a.id) || [];
+    const latest = obs[obs.length - 1] || null;
+    if (!latest) return null;
+    const anchorMs = new Date(latest.ts).getTime();
+    const cutoff = p ? anchorMs - p.ms : -Infinity;
+    const inRange = obs.filter((o) => new Date(o.ts).getTime() >= cutoff);
+    const first = inRange[0] || latest;
+    const prev = inRange.length > 1 ? inRange[0] : obs[obs.length - 2] || latest;
+    const changePct = prev && prev.level > 0 ? ((latest.level / prev.level) - 1) * 100 : 0;
+    const coverage = JSON.parse(latest.coverage_json || "{}");
+    const lastBar = db.query("SELECT volume_gold, no_new_data FROM market_bars WHERE asset_id = ? ORDER BY bucket_start DESC LIMIT 1").get(a.id) as any;
+    const volRow = db.query(
+      "SELECT COALESCE(SUM(volume_gold),0) AS gold, COALESCE(SUM(trade_count),0) AS trades FROM market_bars WHERE asset_id = ? AND bucket_start >= ?"
+    ).get(a.id, new Date(anchorMs - (p?.ms ?? 30 * 86400_000)).toISOString()) as any;
+    return {
+      id: a.id,
+      kind: a.kind,
+      ticker: a.ticker,
+      slug: a.slug,
+      name: a.display_name,
+      subtitle: a.subtitle,
+      status: a.status,
+      baseAt: a.base_at,
+      level: latest.level,
+      ts: latest.ts,
+      changePct: Math.round(changePct * 100) / 100,
+      changeFrom: prev?.ts ?? latest.ts,
+      coverage,
+      nComponents: latest.n_components,
+      volumeGold: Number(volRow?.gold) || 0,
+      trades: Number(volRow?.trades) || 0,
+      watchlisted: watchSet.has(a.ticker),
+      latestBar: lastBar ?? null
+    };
+  }).filter(Boolean) as any[];
+  decorated.sort((a, b) => {
+    if (sort === "level") return b.level - a.level;
+    if (sort === "name") return a.name.localeCompare(b.name, "pt-BR");
+    if (sort === "volume") return b.volumeGold - a.volumeGold;
+    if (sort === "size") return (b.coverage?.residents || 0) - (a.coverage?.residents || 0);
+    return b.changePct - a.changePct;
+  });
+  const total = decorated.length;
+  const items = decorated.slice((page - 1) * perPage, page * perPage);
+  const positive = decorated.filter((d) => d.changePct > 0.0001).length;
+  const negative = decorated.filter((d) => d.changePct < -0.0001).length;
+  const flat = decorated.length - positive - negative;
+  const global = getAssetByTicker("ETG");
+  let globalCard: any = null;
+  if (global) {
+    const gBars = assetBars(global.id, period);
+    const gObs = db.query("SELECT ts, level, coverage_json FROM market_observations WHERE asset_id = ? ORDER BY ts DESC LIMIT 2").all(global.id) as any[];
+    const latest = gObs[0];
+    const prev = gObs[1];
+    globalCard = latest ? {
+      ticker: global.ticker,
+      name: global.display_name,
+      level: latest.level,
+      ts: latest.ts,
+      changePct: gBars.bars.length >= 2
+        ? Math.round(((gBars.bars[gBars.bars.length - 1].close / gBars.bars[0].close) - 1) * 10000) / 100
+        : prev && prev.level > 0 ? Math.round(((latest.level / prev.level) - 1) * 10000) / 100 : 0,
+      coverage: JSON.parse(latest.coverage_json || "{}"),
+      bars: gBars.bars
+    } : null;
+  }
+  return {
+    scope,
+    period,
+    global: globalCard,
+    breadth: { up: positive, down: negative, flat, total: decorated.length },
+    total,
+    page,
+    perPage,
+    pages: Math.max(1, Math.ceil(total / perPage)),
+    items,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function bolsaAsset(ticker: string, url: URL, user: User | null) {
+  const asset = getAssetByTicker(ticker);
+  if (!asset) return null;
+  const period = fmtPeriod(url.searchParams.get("period"));
+  const obs = db.query("SELECT * FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
+  const barsInfo = assetBars(asset.id, period);
+  const latest = obs[obs.length - 1] || null;
+  const prev = obs[obs.length - 2] || null;
+  const p = parsePeriod(period);
+  let changePct = 0;
+  let changeFrom: string | null = null;
+  if (barsInfo.bars.length >= 2) {
+    const first = barsInfo.bars[0];
+    const last = barsInfo.bars[barsInfo.bars.length - 1];
+    changePct = first.close > 0 ? ((last.close / first.close) - 1) * 100 : 0;
+    changeFrom = first.bucket_start;
+  } else if (latest && prev && prev.level > 0) {
+    changePct = ((latest.level / prev.level) - 1) * 100;
+    changeFrom = prev.ts;
+  }
+  let shopItems: any[] = [];
+  let topComponents: any[] = [];
+  if (asset.kind === "shop" && asset.shop_id) {
+    shopItems = db.query("SELECT item, item_name, type, price, amount, stock, is_approximate, updated_at FROM shop_items WHERE shop_id = ? ORDER BY type DESC, item_name COLLATE NOCASE").all(asset.shop_id) as any[];
+  }
+  if (asset.kind === "global") {
+    const snap = latestSnapshot();
+    if (snap) topComponents = db.query("SELECT name, balance, residents, towns, town_blocks FROM nations WHERE snapshot_id = ? ORDER BY balance DESC LIMIT 8").all(snap.id) as any[];
+  } else if (asset.kind === "nation") {
+    const snap = latestSnapshot();
+    if (snap) topComponents = db.query("SELECT name, balance, residents, town_blocks, nation_name FROM towns WHERE snapshot_id = ? AND nation_name = ? ORDER BY balance DESC LIMIT 8").all(snap.id, asset.display_name) as any[];
+  } else if (asset.kind === "town") {
+    const snap = latestSnapshot();
+    if (snap) topComponents = db.query("SELECT name, balance, residents, town_blocks, mayor_name FROM towns WHERE snapshot_id = ? AND name = ? LIMIT 1").all(snap.id, asset.display_name) as any[];
+  }
+  const watch = user ? Boolean(db.query("SELECT 1 FROM market_watchlist WHERE user_id = ? AND asset_id = ?").get(user.id, asset.id)) : false;
+  return {
+    asset,
+    period,
+    level: latest?.level ?? null,
+    ts: latest?.ts ?? null,
+    changePct: Math.round(changePct * 100) / 100,
+    changeFrom,
+    coverage: latest ? JSON.parse(latest.coverage_json || "{}") : {},
+    dimensions: latest ? JSON.parse(latest.dimensions_json || "{}") : {},
+    bars: barsInfo.bars,
+    observations: obs.map((o) => ({ ts: o.ts, level: o.level })),
+    shopItems,
+    topComponents,
+    watchlisted: watch,
+    hasHistory: obs.length > 1
+  };
+}
+
+// ---------- Mercado de itens (lojas registradas) ----------
+
+function marketItems(url: URL) {
+  const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+  const rows = db.query(
+    `SELECT i.item, i.item_name, i.type, i.price, i.amount, i.stock, i.is_approximate, s.id AS shop_id, s.display_name AS shop_name, s.slug AS shop_slug, s.verification_status, s.town_name
+     FROM shop_items i JOIN shops s ON s.id = i.shop_id
+     WHERE s.status = 'published' AND s.directory_published = 1`
+  ).all() as any[];
+  const map = new Map<string, { item: string; item_name: string; type: string; prices: number[]; stock: number; shops: Set<number>; verifiedShops: Set<number>; offers: Array<{ shopName: string; shopSlug: string; town: string | null; price: number; amount: number; stock: number; verified: boolean }> }>();
+  for (const r of rows) {
+    const amount = Number(r.amount) || 0;
+    const price = Number(r.price) || 0;
+    if (amount <= 0 || price <= 0) continue;
+    const unit = price / amount;
+    const key = `${r.item_name || r.item}::${r.type}`;
+    if (!map.has(key)) map.set(key, { item: r.item, item_name: r.item_name || r.item, type: r.type, prices: [], stock: 0, shops: new Set(), verifiedShops: new Set(), offers: [] });
+    const g = map.get(key)!;
+    g.prices.push(unit);
+    g.stock += Number(r.stock) || 0;
+    g.shops.add(r.shop_id);
+    if (r.verification_status === "verified") g.verifiedShops.add(r.shop_id);
+    g.offers.push({ shopName: r.shop_name, shopSlug: r.shop_slug, town: r.town_name, price, amount, stock: Number(r.stock) || 0, verified: r.verification_status === "verified" });
+  }
+  const items = [...map.values()].map((g) => {
+    const prices = [...g.prices].sort((a, b) => a - b);
+    const median = prices.length % 2 ? prices[prices.length >> 1] : (prices[(prices.length >> 1) - 1] + prices[prices.length >> 1]) / 2;
+    const p25 = prices[Math.floor(prices.length * 0.25)] ?? median;
+    const p75 = prices[Math.min(prices.length - 1, Math.floor(prices.length * 0.75))] ?? median;
+    return {
+      item: g.item,
+      item_name: g.item_name,
+      type: g.type,
+      listings: g.prices.length,
+      shops: g.shops.size,
+      verifiedShops: g.verifiedShops.size,
+      stock: g.stock,
+      median: Math.round(median * 100) / 100,
+      p25: Math.round(p25 * 100) / 100,
+      p75: Math.round(p75 * 100) / 100,
+      min: Math.round(prices[0] * 100) / 100,
+      max: Math.round(prices[prices.length - 1] * 100) / 100,
+      offers: g.offers.sort((a, b) => a.price / a.amount - b.price / b.amount).slice(0, 6)
+    };
+  }).filter((g) => !q || `${g.item} ${g.item_name}`.toLowerCase().includes(q));
+  items.sort((a, b) => b.listings - a.listings || b.shops - a.shops || a.item_name.localeCompare(b.item_name));
+  return { total: items.length, items: items.slice(0, 120), allShops: new Set(rows.map((r) => r.shop_id)).size, generatedAt: nowIso() };
+}
+
+// ---------- Shops / connections ----------
+
+function shopConnectionPublic(conn: any) {
+  return {
+    id: conn.id,
+    playerName: conn.player_name,
+    playerUuid: conn.player_uuid,
+    status: conn.status,
+    lastSyncAt: conn.last_sync_at,
+    nextSyncAt: conn.next_sync_at,
+    lastError: conn.last_error,
+    keyLast4: conn.key_last4,
+    sseStatus: conn.sse_status,
+    createdAt: conn.created_at
+  };
+}
+
+function myActivity(userId: number, url: URL) {
+  const days = Math.min(365, Math.max(1, Number(url.searchParams.get("days") || 30)));
+  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 120)));
+  const since = new Date(Date.now() - days * 86400_000).toISOString();
+  const events = db.query(
+    `SELECT e.id, e.event_type, e.item, e.item_name, e.price, e.amount, e.received_amount, e.total, e.buyer, e.seller, e.stock, e.ts,
+            s.display_name AS shop_name, s.slug AS shop_slug, s.verification_status
+     FROM activity_events e JOIN shops s ON s.id = e.shop_id
+     WHERE s.owner_user_id = ? AND e.ts >= ?
+     ORDER BY e.ts DESC LIMIT ?`
+  ).all(userId, since, limit) as any[];
+  const all = db.query(
+    `SELECT e.event_type, e.item, e.item_name, e.total, e.received_amount, e.buyer
+     FROM activity_events e JOIN shops s ON s.id = e.shop_id
+     WHERE s.owner_user_id = ? AND e.ts >= ?`
+  ).all(userId, since) as any[];
+  let revenue = 0, purchases = 0, units = 0;
+  const customers = new Set<string>();
+  const byItem = new Map<string, { item: string; revenue: number; units: number }>();
+  for (const e of all) {
+    if (e.event_type === "ShopSoldItem") {
+      revenue += Number(e.total) || 0;
+      units += Number(e.received_amount) || 0;
+      if (e.buyer) customers.add(String(e.buyer));
+      const name = e.item_name || e.item || "Item";
+      const cur = byItem.get(name) || { item: name, revenue: 0, units: 0 };
+      cur.revenue += Number(e.total) || 0;
+      cur.units += Number(e.received_amount) || 0;
+      byItem.set(name, cur);
+    } else if (e.event_type === "ShopBoughtItem") {
+      purchases += Number(e.total) || 0;
+    }
+  }
+  const items = [...byItem.values()];
+  const topRevenue = items.slice().sort((a, b) => b.revenue - a.revenue)[0] ?? null;
+  const topSold = items.slice().sort((a, b) => b.units - a.units)[0] ?? null;
+  return {
+    days,
+    stats: {
+      revenue: Math.round(revenue * 100) / 100,
+      purchases: Math.round(purchases * 100) / 100,
+      net: Math.round((revenue - purchases) * 100) / 100,
+      units,
+      uniqueCustomers: customers.size,
+      transactions: all.filter((e) => e.event_type === "ShopSoldItem" || e.event_type === "ShopBoughtItem").length,
+      topRevenue,
+      topSold
+    },
+    events
+  };
+}
+
+function myConnections(userId: number) {
+  const rows = db.query("SELECT * FROM connections WHERE user_id = ? ORDER BY created_at DESC").all(userId) as any[];
+  return rows.map((c) => ({
+    ...shopConnectionPublic(c),
+    shopCount: (db.query("SELECT COUNT(*) AS n FROM shops WHERE connection_id = ? AND status != 'removed'").get(c.id) as any).n
+  }));
+}
+
+function handleWatchlist(req: Request, url: URL, user: User | null): Response | null {
+  if (!url.pathname.startsWith("/api/bolsa/watchlist")) return null;
+  if (!user) return err("Faça login para usar a watchlist.", 401);
+  if (req.method === "GET") {
+    const rows = db.query(
+      `SELECT a.ticker, a.display_name AS name, a.kind FROM market_watchlist w JOIN market_assets a ON a.id = w.asset_id WHERE w.user_id = ? ORDER BY w.created_at DESC`
+    ).all(user.id);
+    return json({ items: rows });
+  }
+  const ticker = url.pathname.split("/").pop()?.toUpperCase();
+  if (!ticker) return err("Ticker ausente.");
+  const asset = getAssetByTicker(ticker);
+  if (!asset) return err("Ativo não encontrado.", 404);
+  if (req.method === "POST") {
+    db.query("INSERT OR IGNORE INTO market_watchlist (user_id, asset_id, created_at) VALUES (?, ?, ?)").run(user.id, asset.id, nowIso());
+    return json({ ok: true, watchlisted: true });
+  }
+  if (req.method === "DELETE") {
+    db.query("DELETE FROM market_watchlist WHERE user_id = ? AND asset_id = ?").run(user.id, asset.id);
+    return json({ ok: true, watchlisted: false });
+  }
+  return err("Método não permitido.", 405);
+}
+
+export async function handleApi(req: Request, url: URL): Promise<Response | null> {
+  if (!url.pathname.startsWith("/api/")) return null;
+  try {
+    const user = getUser(req);
+    const path = url.pathname;
+    const method = req.method.toUpperCase();
+
+    if (method === "GET" && path === "/api/health") return json({ ok: true, time: nowIso() });
+
+    // Auth
+    if (method === "POST" && path === "/api/auth/register") {
+      const body = await readJson(req);
+      const u = await registerUser(String(body.email || ""), String(body.name || ""), String(body.password || ""));
+      const session = createSession(u.id);
+      return json({ user: publicUser(u) }, { headers: { "Set-Cookie": sessionCookie(session.id) } });
+    }
+    if (method === "POST" && path === "/api/auth/login") {
+      const body = await readJson(req);
+      const u = await loginUser(String(body.email || ""), String(body.password || ""));
+      const session = createSession(u.id);
+      return json({ user: publicUser(u) }, { headers: { "Set-Cookie": sessionCookie(session.id) } });
+    }
+    if (method === "POST" && path === "/api/auth/logout") {
+      destroySession(req);
+      return json({ ok: true }, { headers: { "Set-Cookie": clearSessionCookie() } });
+    }
+    if (method === "GET" && path === "/api/auth/me") return json({ user: publicUser(user) });
+
+    // Meta / status
+    if (method === "GET" && path === "/api/status") {
+      const snaps = db.query("SELECT id, collected_at, source FROM snapshots ORDER BY collected_at DESC").all();
+      return json({ collector: getCollectorStatus(), snapshots: snaps, hasApiKey: Boolean(process.env.EARTHMC_API_KEY?.trim()) });
+    }
+    if (method === "POST" && path === "/api/collector/run") {
+      const u = requireUser(req);
+      if (process.env.ALLOW_MANUAL_COLLECT !== "true") return err("Coleta manual desabilitada. Defina ALLOW_MANUAL_COLLECT=true no servidor se precisar.", 403);
+      const status = await runCollection(`manual (${u.name})`);
+      return json({ ok: true, collector: status });
+    }
+    if (method === "GET" && path === "/api/overview") return json(overviewHandler());
+    if (method === "GET" && path === "/api/rankings") return json(rankingsHandler(url));
+    if (method === "GET" && path === "/api/explorer") return json(explorerHandler(url));
+    if (method === "GET" && path === "/api/market/items") return json(marketItems(url));
+
+    // Bolsa
+    if (method === "GET" && path === "/api/bolsa/overview") return json(bolsaOverview(url, user));
+    const watchRes = handleWatchlist(req, url, user);
+    if (watchRes) return watchRes;
+    const bolsaAssetMatch = /^\/api\/bolsa\/assets\/([A-Za-z0-9_-]+)$/.exec(path);
+    if (method === "GET" && bolsaAssetMatch) {
+      const data = bolsaAsset(decodeURIComponent(bolsaAssetMatch[1]), url, user);
+      if (!data) return err("Ativo não encontrado.", 404);
+      return json(data);
+    }
+    const bolsaBarsMatch = /^\/api\/bolsa\/assets\/([A-Za-z0-9_-]+)\/bars$/.exec(path);
+    if (method === "GET" && bolsaBarsMatch) {
+      const asset = getAssetByTicker(decodeURIComponent(bolsaBarsMatch[1]));
+      if (!asset) return err("Ativo não encontrado.", 404);
+      return json(assetBars(asset.id, url.searchParams.get("period")));
+    }
+
+    // Shops public
+    if (method === "GET" && path === "/api/shops") return json(listPublicShops(url.searchParams, user?.id ?? null));
+    const shopSlugMatch = /^\/api\/shops\/([^/]+)$/.exec(path);
+    if (method === "GET" && shopSlugMatch) {
+      const shop = getPublicShop(decodeURIComponent(shopSlugMatch[1]), user?.id ?? null);
+      if (!shop) return err("Loja não encontrada.", 404);
+      return json(shop);
+    }
+    if (method === "POST" && path === "/api/shops") {
+      const u = requireUser(req);
+      const body = await readJson(req);
+      const shop = createManualShop(u.id, body);
+      return json({ shop }, { status: 201 });
+    }
+    if (shopSlugMatch && (method === "PATCH" || method === "DELETE")) {
+      const u = requireUser(req);
+      const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(shopSlugMatch[1])) as any;
+      if (!row) return err("Loja não encontrada.", 404);
+      if (method === "DELETE") {
+        deleteShop(row.id, u.id);
+        return json({ ok: true });
+      }
+      const body = await readJson(req);
+      const shop = updateShop(row.id, u.id, body);
+      return json({ shop });
+    }
+
+    // Reviews
+    const reviewsMatch = /^\/api\/shops\/([^/]+)\/reviews$/.exec(path);
+    if (method === "POST" && reviewsMatch) {
+      const u = requireUser(req);
+      const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(reviewsMatch[1])) as any;
+      if (!row) return err("Loja não encontrada.", 404);
+      const body = await readJson(req);
+      const rating = upsertReview(row.id, u.id, body);
+      return json({ rating });
+    }
+    const reviewMatch = /^\/api\/shops\/([^/]+)\/reviews\/(\d+)$/.exec(path);
+    if (reviewMatch && method === "DELETE") {
+      const u = requireUser(req);
+      const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(reviewMatch[1])) as any;
+      if (!row) return err("Loja não encontrada.", 404);
+      const rating = deleteReview(row.id, Number(reviewMatch[2]), u.id);
+      return json({ rating });
+    }
+    const responseMatch = /^\/api\/shops\/([^/]+)\/reviews\/(\d+)\/response$/.exec(path);
+    if (responseMatch && method === "POST") {
+      const u = requireUser(req);
+      const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(responseMatch[1])) as any;
+      if (!row) return err("Loja não encontrada.", 404);
+      const body = await readJson(req);
+      respondReview(row.id, Number(responseMatch[2]), u.id, String(body.body || ""));
+      return json({ ok: true });
+    }
+    const visibilityMatch = /^\/api\/shops\/([^/]+)\/visibility$/.exec(path);
+    if (visibilityMatch && method === "POST") {
+      const u = requireUser(req);
+      const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(visibilityMatch[1])) as any;
+      if (!row) return err("Loja não encontrada.", 404);
+      const body = await readJson(req);
+      const shop = setShopVisibility(row.id, u.id, body);
+      return json({ shop });
+    }
+    const reportMatch = /^\/api\/shops\/([^/]+)\/report$/.exec(path);
+    if (reportMatch && method === "POST") {
+      const row = db.query("SELECT * FROM shops WHERE slug = ?").get(decodeURIComponent(reportMatch[1])) as any;
+      if (!row) return err("Loja não encontrada.", 404);
+      const body = await readJson(req);
+      db.query("INSERT INTO shop_reports (shop_id, reporter_user_id, reason, details, created_at) VALUES (?, ?, ?, ?, ?)").run(
+        row.id, user?.id ?? null, String(body.reason || "outro").slice(0, 60), String(body.details || "").slice(0, 500), nowIso()
+      );
+      return json({ ok: true });
+    }
+
+    // Me / connections
+    if (method === "GET" && path === "/api/me/shops") {
+      const u = requireUser(req);
+      return json({ items: getOwnedShops(u.id) });
+    }
+    if (method === "GET" && path === "/api/me/activity") {
+      const u = requireUser(req);
+      return json(myActivity(u.id, url));
+    }
+    if (method === "GET" && path === "/api/me/connections") {
+      const u = requireUser(req);
+      return json({ items: myConnections(u.id) });
+    }
+    if (method === "POST" && path === "/api/connections") {
+      const u = requireUser(req);
+      const body = await readJson(req);
+      const result = await connectPlayer(u.id, String(body.playerName || ""), String(body.apiKey || ""));
+      return json({ ok: true, ...result, connections: myConnections(u.id) });
+    }
+    const connMatch = /^\/api\/connections\/(\d+)(?:\/(sync))?$/.exec(path);
+    if (connMatch) {
+      const u = requireUser(req);
+      const connId = Number(connMatch[1]);
+      const conn = db.query("SELECT * FROM connections WHERE id = ? AND user_id = ?").get(connId, u.id) as any;
+      if (!conn) return err("Conexão não encontrada.", 404);
+      if (method === "POST" && connMatch[2] === "sync") {
+        const result = await syncConnectionShops(connId);
+        return json({ ok: true, ...result, connections: myConnections(u.id) });
+      }
+      if (method === "DELETE") {
+        db.query("UPDATE connections SET status = 'revoked', updated_at = ? WHERE id = ?").run(nowIso(), connId);
+        const shops = db.query("SELECT id FROM shops WHERE connection_id = ?").all(connId) as Array<{ id: number }>;
+        for (const s of shops) {
+          db.query("UPDATE shops SET verification_status = 'unverified', directory_published = 0, index_opt_in = 0, status = 'closed', updated_at = ? WHERE id = ?").run(nowIso(), s.id);
+          ensureShopAsset(s.id);
+        }
+        return json({ ok: true, connections: myConnections(u.id) });
+      }
+    }
+
+    return err("Rota não encontrada.", 404);
+  } catch (e: any) {
+    if (e instanceof EarthMcError) return err(e.message, e.status === 401 || e.status === 403 ? 400 : e.status === 404 ? 404 : e.status === 429 ? 429 : 502);
+    const status = typeof e?.status === "number" ? e.status : 400;
+    const message = e instanceof Error ? e.message : "Erro interno";
+    if (status >= 500) console.error("[api]", e);
+    return err(message, status);
+  }
+}
