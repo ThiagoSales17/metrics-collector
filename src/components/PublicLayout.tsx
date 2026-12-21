@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Languages } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Globe } from "lucide-react";
 import { useAuth } from "../auth";
 import { LandingLangContext, type LandingLang } from "../landingLang";
 import { PUBLIC_COPY } from "../landingTranslations";
@@ -53,7 +53,7 @@ export function PublicLayout() {
                 aria-label={c.langToggleAria}
                 title={c.langToggleAria}
               >
-                <Languages size={14} />
+                <Globe size={14} />
                 <span>{c.langToggleLabel}</span>
               </button>
               {!user && (
