@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Image as ImageIcon, Info, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Image as ImageIcon, Info, MapPin, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, Loading } from "../components/ui";
+import { fmtCoord } from "../format";
 
 type ItemDraft = { item_name: string; type: "selling" | "buying"; price: string; amount: string; stock: string };
 const emptyItem = (): ItemDraft => ({ item_name: "", type: "selling", price: "", amount: "1", stock: "" });
 
 function parseCoord(value: string): number | null {
-  const clean = String(value ?? "").trim().replace(",", ".");
+  let clean = String(value ?? "").trim()
+    .replace(/[\u2212\u2012\u2013\u2014]/g, "-")
+    .replace(/\s+/g, "");
   if (clean === "") return null;
+  if (clean.includes(",") && !clean.includes(".")) clean = clean.replace(",", ".");
+  else clean = clean.replace(/,/g, "");
   const n = Number(clean);
   return Number.isFinite(n) ? n : null;
 }
@@ -87,12 +92,19 @@ export function ShopEditorPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true); setError(null);
+    setError(null);
+    const px = parseCoord(form.x);
+    const py = parseCoord(form.y);
+    const pz = parseCoord(form.z);
+    if (form.x.trim() !== "" && px === null) { setError("Coordenada X inválida. Use números como -15580 ou -15580.5."); return; }
+    if (form.y.trim() !== "" && py === null) { setError("Coordenada Y inválida. Use números como 64 ou -12.5."); return; }
+    if (form.z.trim() !== "" && pz === null) { setError("Coordenada Z inválida. Use números como -16395 ou 16395.5."); return; }
+    setSaving(true);
     const payload: any = {
       ...form,
-      x: parseCoord(form.x),
-      y: parseCoord(form.y),
-      z: parseCoord(form.z)
+      x: px,
+      y: py,
+      z: pz
     };
     if (source !== "earthmc_api") {
       payload.items = items
@@ -131,6 +143,11 @@ export function ShopEditorPage() {
 
   const apiSynced = source === "earthmc_api";
   const verified = verificationStatus === "verified";
+  const previewX = parseCoord(form.x);
+  const previewZ = parseCoord(form.z);
+  const previewMapUrl = previewX != null && previewZ != null
+    ? `https://earthmc.net/map?world=minecraft_overworld&x=${Math.round(previewX)}&z=${Math.round(previewZ)}&zoom=6`
+    : null;
 
   return (
     <div className="container page narrow">
@@ -159,9 +176,18 @@ export function ShopEditorPage() {
             <label className="field"><span>Nação</span><input maxLength={60} value={form.nation_name} onChange={(e) => setForm({ ...form, nation_name: e.target.value })} placeholder="Ex.: France (alternativa /n spawn)" /></label>
           </div>
           <div className="form-grid three">
-            <label className="field"><span>X *</span><input type="number" step="any" value={form.x} onChange={(e) => setForm({ ...form, x: e.target.value })} placeholder="Ex.: -15580" /></label>
-            <label className="field"><span>Y</span><input type="number" step="any" value={form.y} onChange={(e) => setForm({ ...form, y: e.target.value })} placeholder="Ex.: 64" /></label>
-            <label className="field"><span>Z *</span><input type="number" step="any" value={form.z} onChange={(e) => setForm({ ...form, z: e.target.value })} placeholder="Ex.: -16395" /></label>
+            <label className="field"><span>X *</span><input type="text" inputMode="text" autoComplete="off" spellCheck={false} value={form.x} onChange={(e) => setForm({ ...form, x: e.target.value })} placeholder="Ex.: -15580" /></label>
+            <label className="field"><span>Y</span><input type="text" inputMode="text" autoComplete="off" spellCheck={false} value={form.y} onChange={(e) => setForm({ ...form, y: e.target.value })} placeholder="Ex.: 64" /></label>
+            <label className="field"><span>Z *</span><input type="text" inputMode="text" autoComplete="off" spellCheck={false} value={form.z} onChange={(e) => setForm({ ...form, z: e.target.value })} placeholder="Ex.: -16395" /></label>
+          </div>
+          <div className="coord-map-preview">
+            {previewMapUrl ? (
+              <a href={previewMapUrl} target="_blank" rel="noopener noreferrer" className="text-link">
+                <MapPin size={14} /> Testar localização no mapa oficial (X {fmtCoord(previewX)}, Z {fmtCoord(previewZ)}) <ExternalLink size={12} />
+              </a>
+            ) : (
+              <span className="muted small"><MapPin size={13} /> Preencha X e Z (aceita negativo e decimal, ex.: -15580.5) para visualizar o ponto no mapa oficial.</span>
+            )}
           </div>
           <label className="field"><span>Observação de rota (opcional)</span><input maxLength={400} value={form.route_note} onChange={(e) => setForm({ ...form, route_note: e.target.value })} placeholder="Ex.: entrar pela praça, loja ao lado do banco; andar 200 blocos ao norte do spawn" /></label>
           <div className="inline-note"><Info size={14} /> O EarthMC não tem <code>/tp x y z</code>. Vamos exibir o comando de spawn da town/nação com condição de acesso + coordenadas + link do mapa.</div>

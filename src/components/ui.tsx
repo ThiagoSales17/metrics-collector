@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, ShieldAlert, Star, Copy, CheckCheck, MapPin, ExternalLink, Navigation } from "lucide-react";
+import { fmtCoord } from "../format";
 
 export function VerifiedBadge({ status, small = false }: { status: string; small?: boolean }) {
   const verified = status === "verified";
@@ -109,7 +110,7 @@ export function RoutePanel({ shop }: { shop: { town_name?: string | null; nation
         </div>
         {hasCoords && (
           <div className="coords">
-            <MapPin size={14} /> X {Math.round(shop.x!)} · Y {Math.round(shop.y ?? 64)} · Z {Math.round(shop.z!)}
+            <MapPin size={14} /> X {fmtCoord(shop.x!)} · Y {fmtCoord(shop.y ?? 64)} · Z {fmtCoord(shop.z!)}
           </div>
         )}
       </div>

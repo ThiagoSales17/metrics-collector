@@ -1432,3 +1432,7 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .admin-verify-panel span, .admin-verify-panel small { color: var(--tv-muted); font-size: 0.74rem; line-height: 1.45; }
 .shop-card-actions { flex-wrap: wrap; }
 
+
+.coord-map-preview { margin: 2px 0 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.coord-map-preview .text-link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; }
+.coord-map-preview .muted { display: inline-flex; align-items: center; gap: 5px; }

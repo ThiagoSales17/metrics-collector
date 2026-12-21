@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Check, Edit3, Flag, MessageSquare, ShieldCheck, ShieldOff, Trash2, Store } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { fmtDate, fmtNum, fmtInt, timeAgo, unitPrice } from "../format";
+import { fmtCoord, fmtDate, fmtNum, fmtInt, timeAgo, unitPrice } from "../format";
 import { CopyCommand, EmptyState, ErrorBox, Loading, RatingSummary, RoutePanel, StarInput, Stars, VerifiedBadge } from "../components/ui";
 import { MinecraftItemIcon } from "../components/MinecraftItemIcon";
 
@@ -215,7 +215,7 @@ export function LojaDetailPage() {
               <div><dt>Status</dt><dd><VerifiedBadge status={shop.verification_status} small /></dd></div>
               <div><dt>Town</dt><dd>{shop.town_name || "—"}</dd></div>
               <div><dt>Nação</dt><dd>{shop.nation_name || "—"}</dd></div>
-              <div><dt>Coordenadas</dt><dd className="mono">{hasCoords ? `${Math.round(shop.x)}, ${Math.round(shop.y ?? 64)}, ${Math.round(shop.z)}` : "—"}</dd></div>
+              <div><dt>Coordenadas</dt><dd className="mono">{hasCoords ? `${fmtCoord(shop.x)}, ${fmtCoord(shop.y ?? 64)}, ${fmtCoord(shop.z)}` : "—"}</dd></div>
               <div><dt>Fonte</dt><dd>{shop.source === "earthmc_api" ? "API oficial + SSE" : "Cadastro manual"}</dd></div>
               <div><dt>Atualização</dt><dd>{timeAgo(shop.updated_at)}</dd></div>
               {shop.verification_status === "verified" && <div><dt>Verificada em</dt><dd>{fmtDate(shop.verified_at || shop.last_verified_sync_at, true)}</dd></div>}

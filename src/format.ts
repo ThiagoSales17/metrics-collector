@@ -65,3 +65,11 @@ export const kindLabel: Record<string, string> = {
 export function itemDisplay(item: string, itemName?: string | null): string {
   return itemName || item.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+export function fmtCoord(v: number | null | undefined, digits = 2): string {
+  if (v == null) return "—";
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  const factor = 10 ** digits;
+  return String(Math.round(n * factor) / factor);
+}
