@@ -92,7 +92,6 @@ export function LandingPage() {
                 <span className="wise-card-kicker">{preview?.asset?.ticker || "ETG"} · {previewAssetName}</span>
                 <small>{preview ? `${preview.timeframe} · ${preview.range === "intraday" ? c.cardIntraday : fmtDateLocal(preview.summary?.snapshotDate)}` : c.cardLoading}</small>
               </div>
-              <span className="wise-live-badge"><i /> {c.liveBadge}</span>
             </div>
 
             <div className="wise-card-quote">
