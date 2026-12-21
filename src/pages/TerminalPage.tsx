@@ -381,7 +381,7 @@ export function TerminalPage() {
 
               <div className="tv-detail-block">
                 <strong>Capitalização observada</strong>
-                <span className="tv-detail-value"><GoldIcon size={14} /> {data.marketCap?.available ? `${fmtCompact(data.marketCap.valueGold)} gold` : "Indisponível"}</span>
+                <span className="tv-detail-value"><GoldIcon size={20} /> {data.marketCap?.available ? `${fmtCompact(data.marketCap.valueGold)} gold` : "Indisponível"}</span>
                 <small>{data.marketCap?.basis}</small>
                 <code>{data.marketCap?.formula}</code>
               </div>

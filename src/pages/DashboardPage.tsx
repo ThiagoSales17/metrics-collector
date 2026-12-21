@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, CircleDollarSign, Scale, Users, Landmark, RefreshCw } from "lucide-react";
 import gsap from "gsap";
@@ -8,6 +8,7 @@ import { fmtCompact, fmtDate, fmtGold, fmtInt, fmtPct, fmtNum } from "../format"
 import { CandlestickChart, DistributionChart, LineChart, LorenzChart } from "../components/charts";
 import { ErrorBox, Loading, SectionHead } from "../components/ui";
 import { Reveal, ScaleFade, ScrubText } from "../components/motion";
+import { useAutoRefresh } from "../useAutoRefresh";
 
 type Overview = any;
 
@@ -19,8 +20,9 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const heroRef = useRef<HTMLElement>(null);
 
-  const load = async () => {
-    setLoading(true); setError(null);
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    if (!quiet) setError(null);
     try {
       const [ov, bs, etg] = await Promise.all([
         api<Overview>("/api/overview"),
@@ -28,10 +30,11 @@ export function DashboardPage() {
         api<any>("/api/bolsa/assets/ETG?period=intraday").catch(() => null)
       ]);
       setData(ov); setBolsa(bs); setIntraday(etg);
-    } catch (e) { setError(e instanceof Error ? e.message : "Erro ao carregar"); }
-    finally { setLoading(false); }
-  };
-  useEffect(() => { load(); }, []);
+    } catch (e) { if (!quiet) setError(e instanceof Error ? e.message : "Erro ao carregar"); }
+    finally { if (!quiet) setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useAutoRefresh(() => load(true));
 
   useGSAP(() => {
     if (!heroRef.current) return;

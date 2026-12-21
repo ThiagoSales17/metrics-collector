@@ -19,6 +19,7 @@ import { useAuth } from "../auth";
 import { fmtCompact, fmtDate, fmtInt, fmtNum, fmtPct } from "../format";
 import { DEFAULT_OVERLAYS, MarketChart } from "../components/MarketChart";
 import { GoldIcon } from "../components/GoldIcon";
+import { useAutoRefresh } from "../useAutoRefresh";
 
 const countryFlags = [
   { code: "br", label: "Brasil" },
@@ -116,11 +117,13 @@ export function LandingPage() {
   const [previewError, setPreviewError] = useState(false);
   const dashboardTarget = user ? "/dashboard" : "/login";
 
-  useEffect(() => {
+  const loadPreview = () => {
     api<any>("/api/public/market-preview")
-      .then((res) => setPreview(res))
+      .then((res) => { setPreview(res); setPreviewError(false); })
       .catch(() => setPreviewError(true));
-  }, []);
+  };
+  useEffect(() => { loadPreview(); }, []);
+  useAutoRefresh(loadPreview);
 
   const s = preview?.summary;
   const latestBar = preview?.bars?.length ? preview.bars[preview.bars.length - 1] : null;
@@ -141,7 +144,7 @@ export function LandingPage() {
               {!user && <Link to="/register" className="wise-cta-secondary">Criar conta</Link>}
             </div>
             <div className="wise-trust-row">
-              <div><span><GoldIcon size={12} /> Ouro observado</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
+              <div><span><GoldIcon size={22} /> Ouro observado</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
               <div><span>Jogadores observados</span><strong>{s ? fmtCompact(s.playersObserved) : "—"}</strong></div>
               <div><span>Último snapshot</span><strong>{fmtDate(s?.snapshotDate)}</strong></div>
             </div>
@@ -196,7 +199,7 @@ export function LandingPage() {
 
       <section className="wise-stats-band" aria-label="Indicadores reais do último snapshot">
         <div className="container wise-stats-grid">
-          <div><span><GoldIcon size={13} /> Riqueza observada</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
+          <div><span><GoldIcon size={22} /> Riqueza observada</span><strong>{s ? fmtCompact(s.totalGold) : "—"} <small>gold</small></strong></div>
           <div><span>Coeficiente de Gini</span><strong>{s ? fmtNum(s.gini, 3) : "—"}</strong></div>
           <div><span>Top 10% detêm</span><strong>{s ? fmtPct(s.top10 * 100) : "—"}</strong></div>
           <div><span>Nações / Towns</span><strong>{s ? `${fmtInt(s.nations)} / ${fmtInt(s.towns)}` : "—"}</strong></div>

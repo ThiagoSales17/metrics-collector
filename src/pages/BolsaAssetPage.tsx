@@ -7,6 +7,7 @@ import { changeClass, fmtCompact, fmtDate, fmtInt, fmtNum, kindLabel, unitPrice 
 import { CandlestickChart } from "../components/charts";
 import { ErrorBox, KindBadge, Loading, SectionHead } from "../components/ui";
 import { MinecraftItemIcon } from "../components/MinecraftItemIcon";
+import { useAutoRefresh } from "../useAutoRefresh";
 
 const periods = [
   { key: "intraday", label: "Intradiário" },
@@ -42,14 +43,16 @@ export function BolsaAssetPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
-    setLoading(true); setError(null);
+  const load = async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    if (!quiet) setError(null);
     try { setData(await api(`/api/bolsa/assets/${encodeURIComponent(ticker)}?period=${period}`)); }
-    catch (e) { setError(e instanceof Error ? e.message : "Erro"); }
-    finally { setLoading(false); }
+    catch (e) { if (!quiet) setError(e instanceof Error ? e.message : "Erro"); }
+    finally { if (!quiet) setLoading(false); }
   };
   useEffect(() => { setPeriod(ticker.toUpperCase() === "ETG" ? "intraday" : "all"); }, [ticker]);
   useEffect(() => { load(); }, [ticker, period]);
+  useAutoRefresh(() => load(true));
 
   async function toggleWatch() {
     if (!user || !data) return;

@@ -582,8 +582,8 @@ export function MacroPanoramaPage({ embedded = false }: { embedded?: boolean }) 
       </header>
 
       <div className="macro-kpis">
-        {kpi("Oferta monetária", <><GoldIcon size={16} /> {nf0.format(m.tl)} G</>, `${periodChange(m.tf, m.tl)} no período`, periodTone(m.tf, m.tl))}
-        {kpi("Moeda por habitante", <><GoldIcon size={16} /> {nf1.format(m.pl ? m.tl / m.pl : 0)} G</>, `${periodChange(m.pf ? m.tf / m.pf : 0, m.pl ? m.tl / m.pl : 0)} no período`, periodTone(m.pf ? m.tf / m.pf : 0, m.pl ? m.tl / m.pl : 0))}
+        {kpi("Oferta monetária", <><GoldIcon size={22} /> {nf0.format(m.tl)} G</>, `${periodChange(m.tf, m.tl)} no período`, periodTone(m.tf, m.tl))}
+        {kpi("Moeda por habitante", <><GoldIcon size={22} /> {nf1.format(m.pl ? m.tl / m.pl : 0)} G</>, `${periodChange(m.pf ? m.tf / m.pf : 0, m.pl ? m.tl / m.pl : 0)} no período`, periodTone(m.pf ? m.tf / m.pf : 0, m.pl ? m.tl / m.pl : 0))}
         {kpi("Habitantes", nf0.format(m.pl), `${periodChange(m.pf, m.pl)} no período`, periodTone(m.pf, m.pl))}
         {kpi("Gini entre nações", nf2.format(m.gl), m.two ? `${sign(m.gl - m.gf, nf2.format(m.gl - m.gf))} pontos` : "—", "neu")}
         {kpi("Participação das 3 maiores", `${nf1.format(m.t3 * 100)}%`, m.two ? `${sign(m.t3 - m.t3f, nf1.format((m.t3 - m.t3f) * 100))} p.p.` : "—", "neu")}

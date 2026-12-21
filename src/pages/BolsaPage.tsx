@@ -6,6 +6,7 @@ import { useAuth } from "../auth";
 import { changeClass, fmtCompact, fmtDate, fmtNum } from "../format";
 import { CandlestickChart } from "../components/charts";
 import { EmptyState, ErrorBox, KindBadge, Loading, SectionHead } from "../components/ui";
+import { useAutoRefresh } from "../useAutoRefresh";
 
 const scopes = [
   { key: "all", label: "Todos" },
@@ -65,19 +66,23 @@ export function BolsaPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
-    setLoading(true); setError(null);
+  const load = async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    if (!quiet) setError(null);
     try {
       const params = new URLSearchParams({ scope, period: "all", sort, page: String(page), perPage: "24" });
       if (q.trim()) params.set("q", q.trim());
       setData(await api(`/api/bolsa/overview?${params}`));
-    } catch (e) { setError(e instanceof Error ? e.message : "Erro"); }
-    finally { setLoading(false); }
+    } catch (e) { if (!quiet) setError(e instanceof Error ? e.message : "Erro"); }
+    finally { if (!quiet) setLoading(false); }
+  };
+  const loadEtg = async (quiet = false) => {
+    try { setEtgChart(await api(`/api/bolsa/assets/ETG?period=${chartPeriod}`)); }
+    catch (e) { if (!quiet) setError(e instanceof Error ? e.message : "Erro"); }
   };
   useEffect(() => { load(); }, [scope, sort, page]);
-  useEffect(() => {
-    api(`/api/bolsa/assets/ETG?period=${chartPeriod}`).then(setEtgChart).catch(() => {});
-  }, [chartPeriod]);
+  useEffect(() => { loadEtg(); }, [chartPeriod]);
+  useAutoRefresh(() => { load(true); loadEtg(true); });
   useEffect(() => { const t = setTimeout(() => { setPage(1); load(); }, 350); return () => clearTimeout(t); }, [q]);
 
   async function toggleWatch(ticker: string, current: boolean) {

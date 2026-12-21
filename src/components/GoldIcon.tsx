@@ -1,4 +1,4 @@
-export function GoldIcon({ size = 18, className = "" }: { size?: number; className?: string }) {
+export function GoldIcon({ size = 20, className = "" }: { size?: number; className?: string }) {
   return (
     <img
       src="/minecraft-gold.png"
