@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, fmtDateShort, fmtInt, fmtNum, fmtPct } from "../format";
 
 export type Bar = {
@@ -15,20 +15,32 @@ export type Bar = {
 };
 
 function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
+  const [node, setNode] = useState<T | null>(null);
   const [width, setWidth] = useState(720);
+  // Callback ref: o gráfico só monta o container depois que os dados chegam.
+  const ref = useCallback((el: T | null) => setNode(el), []);
   useEffect(() => {
-    if (!ref.current) return;
-    const el = ref.current;
+    if (!node) return;
+    const update = () => {
+      const w = node.clientWidth;
+      if (w > 100) setWidth(w);
+    };
+    update();
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
       if (w && w > 100) setWidth(w);
     });
-    ro.observe(el);
-    setWidth(el.clientWidth || 720);
+    ro.observe(node);
     return () => ro.disconnect();
-  }, []);
+  }, [node]);
   return { ref, width };
+}
+
+function fmtBarTick(iso: string, useTime: boolean): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  if (useTime) return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return fmtDateShort(iso);
 }
 
 export function Sparkline({ values, width = 110, height = 34, color = "currentColor" }: { values: number[]; width?: number; height?: number; color?: string }) {
@@ -66,12 +78,13 @@ export function CandlestickChart({
 
   const chart = useMemo(() => {
     if (!bars.length) return null;
+    const hasVolume = bars.some((b) => (Number(b.volume_gold) || 0) > 0);
     const padL = mini ? 4 : 58;
     const padR = mini ? 4 : 14;
     const padT = mini ? 4 : 14;
     const padB = mini ? 4 : 28;
-    const volumeH = mini ? 0 : 54;
-    const gap = mini ? 0 : 12;
+    const volumeH = mini || !hasVolume ? 0 : 54;
+    const gap = mini || !hasVolume ? 0 : 12;
     const plotH = Math.max(40, height - padT - padB - volumeH - gap);
     const plotW = Math.max(40, width - padL - padR);
     let min = Math.min(...bars.map((b) => b.low));
@@ -84,15 +97,21 @@ export function CandlestickChart({
     const padding = (max - min) * 0.08;
     min -= padding;
     max += padding;
-    const y = (v: number) => padT + ((max - v) / (max - min)) * plotH;
+    const span = max - min;
+    const tickPrec = span < 0.05 ? 4 : span < 0.5 ? 3 : span < 5 ? 2 : span < 50 ? 1 : 0;
+    const y = (v: number) => padT + ((max - v) / span) * plotH;
     const slot = plotW / bars.length;
     const bodyW = Math.max(2, Math.min(mini ? 5 : 34, slot * 0.62));
-    const maxVol = Math.max(1, ...bars.map((b) => b.volume_gold || 0));
+    const maxVol = Math.max(1, ...bars.map((b) => Number(b.volume_gold) || 0));
     const volumeTop = padT + plotH + gap;
     const maxTicks = Math.min(5, Math.max(2, Math.floor(plotH / 60)));
-    const ticks = Array.from({ length: maxTicks + 1 }, (_, i) => min + ((max - min) * i) / maxTicks);
+    const ticks = Array.from({ length: maxTicks + 1 }, (_, i) => min + (span * i) / maxTicks);
     const dateTicks = bars.length <= 6 ? bars.map((_, i) => i) : [0, Math.floor((bars.length - 1) / 3), Math.floor(((bars.length - 1) * 2) / 3), bars.length - 1];
-    return { padL, padR, padT, padB, plotH, plotW, min, max, y, slot, bodyW, maxVol, volumeTop, volumeH, ticks, dateTicks, gap };
+    const firstMs = Date.parse(bars[0].bucket_start);
+    const lastMs = Date.parse(bars[bars.length - 1].bucket_start);
+    const sameDay = Number.isFinite(firstMs) && Number.isFinite(lastMs) && new Date(firstMs).toDateString() === new Date(lastMs).toDateString();
+    const useTime = sameDay || (Number.isFinite(firstMs) && Number.isFinite(lastMs) && lastMs - firstMs <= 18 * 3_600_000);
+    return { padL, padR, padT, padB, plotH, plotW, min, max, y, slot, bodyW, maxVol, volumeTop, volumeH, ticks, dateTicks, gap, tickPrec, useTime };
   }, [bars, width, height, mini]);
 
   if (!bars.length || !chart) {
@@ -138,12 +157,12 @@ export function CandlestickChart({
             {chart.ticks.map((t, i) => (
               <g key={i}>
                 <line x1={chart.padL} x2={width - chart.padR} y1={chart.y(t)} y2={chart.y(t)} className="chart-grid" />
-                <text x={chart.padL - 8} y={chart.y(t) + 4} textAnchor="end" className="chart-axis">{fmtNum(t, 1)}</text>
+                <text x={chart.padL - 8} y={chart.y(t) + 4} textAnchor="end" className="chart-axis">{fmtNum(t, chart.tickPrec)}</text>
               </g>
             ))}
             {chart.dateTicks.map((i) => (
               <text key={i} x={xFor(i)} y={height - 8} textAnchor={i === 0 ? "start" : i === bars.length - 1 ? "end" : "middle"} className="chart-axis">
-                {fmtDateShort(bars[i].bucket_start)}
+                {fmtBarTick(bars[i].bucket_start, chart.useTime)}
               </text>
             ))}
             <line x1={chart.padL} x2={chart.padL} y1={chart.padT} y2={chart.padT + chart.plotH} className="chart-axis-line" />
@@ -158,7 +177,7 @@ export function CandlestickChart({
           const top = chart.y(Math.max(b.open, b.close));
           const bottom = chart.y(Math.min(b.open, b.close));
           const bodyH = Math.max(mini ? 2 : 10, bottom - top);
-          const volH = chart.volumeH ? ((b.volume_gold || 0) / chart.maxVol) * chart.volumeH : 0;
+          const volH = chart.volumeH ? ((Number(b.volume_gold) || 0) / chart.maxVol) * chart.volumeH : 0;
           return (
             <g key={b.bucket_start} className={`candle ${cls} ${hover === i ? "hovered" : ""}`}>
               {hover === i && !mini && <rect x={chart.padL + chart.slot * i} y={chart.padT} width={chart.slot} height={chart.plotH + chart.gap + chart.volumeH} className="candle-cross" />}
