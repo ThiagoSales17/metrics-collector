@@ -78,7 +78,7 @@ async function runStream(connectionId: number): Promise<void> {
   db.query("UPDATE connections SET sse_status = 'connecting', updated_at = ? WHERE id = ?").run(nowIso(), connectionId);
   try {
     const res = await fetch(`${EARTHMC_API}/events?listen=${encodeURIComponent(LISTEN)}`, {
-      headers: { Authorization: `Bearer ${key}`, Accept: "text/event-stream", "User-Agent": "EconomyTracker/0.1 (fan project)" },
+      headers: { Authorization: `Bearer ${key}`, Accept: "text/event-stream", "User-Agent": "EMC-economytracker/0.1 (fan project)" },
       signal: ctrl.signal
     });
     if (!res.ok || !res.body) {

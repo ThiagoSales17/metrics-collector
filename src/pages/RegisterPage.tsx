@@ -56,7 +56,7 @@ export function RegisterPage() {
 
         <div className="panel auth-card">
           <div className="auth-card-head">
-            <span className="eyebrow">Conta EconomyTracker</span>
+            <span className="eyebrow">Conta EMC-economytracker</span>
             <h2>Criar conta</h2>
             <p>Leva menos de um minuto. Depois você já cai no dashboard.</p>
           </div>

@@ -8,7 +8,7 @@ export function MetodologiaPage() {
         <div>
           <span className="eyebrow"><BookOpen size={14} /> Metodologia e limites</span>
           <h1>Números honestos<br /><em>precisam de método.</em></h1>
-          <p className="page-lede">Tudo o que o EconomyTracker mostra vem de dados observados do EarthMC ou de lojas registradas no site. Esta página explica de onde vem cada número, como é calculado e o que ele não consegue dizer.</p>
+          <p className="page-lede">Tudo o que o EMC-economytracker mostra vem de dados observados do EarthMC ou de lojas registradas no site. Esta página explica de onde vem cada número, como é calculado e o que ele não consegue dizer.</p>
         </div>
       </header>
 
@@ -51,7 +51,7 @@ export function MetodologiaPage() {
 
           <section id="bolsa">
             <h2>3. Bolsa de índices</h2>
-            <p>A Bolsa do EconomyTracker é uma <strong>bolsa de índices sintéticos em pontos</strong>, com quatro tipos de ativo: Global (<code>ETG</code>), Nações (<code>N-*</code>), Towns (<code>T-*</code>) e Lojas (<code>S-*</code>). Ela não é um mercado de ações, não representa cotas de propriedade e não movimenta gold real.</p>
+            <p>A Bolsa do EMC-economytracker é uma <strong>bolsa de índices sintéticos em pontos</strong>, com quatro tipos de ativo: Global (<code>ETG</code>), Nações (<code>N-*</code>), Towns (<code>T-*</code>) e Lojas (<code>S-*</code>). Ela não é um mercado de ações, não representa cotas de propriedade e não movimenta gold real.</p>
             <h3>Fórmula</h3>
             <div className="formula-box">
               <code>L(t) = 100 × ∏ⱼ (xⱼ(t) / xⱼ(base))^(wⱼ)</code>
@@ -132,7 +132,7 @@ export function MetodologiaPage() {
 
           <div className="methodology-foot panel">
             <ShieldCheck size={20} />
-            <p>EconomyTracker é uma ferramenta de fã, sem vínculo com EarthMC, Mojang ou Microsoft. Dúvidas sobre um dado? A fonte e a data aparecem em cada gráfico e ficha.</p>
+            <p>EMC-economytracker é uma ferramenta de fã, sem vínculo com EarthMC, Mojang ou Microsoft. Dúvidas sobre um dado? A fonte e a data aparecem em cada gráfico e ficha.</p>
           </div>
         </article>
       </div>

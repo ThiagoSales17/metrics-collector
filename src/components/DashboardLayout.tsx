@@ -46,10 +46,10 @@ export function DashboardLayout() {
     <div className="tv-shell">
       <aside className={`tv-sidebar ${open ? "is-open" : ""}`} id="dashboard-sidebar" aria-label="Navegação do dashboard">
         <div className="tv-sidebar-brand">
-          <Link to="/dashboard" className="tv-brand" aria-label="EconomyTracker — terminal">
-            <span className="tv-brand-mark" aria-hidden="true">ET</span>
+          <Link to="/dashboard" className="tv-brand" aria-label="EMC-economytracker — terminal">
+            <span className="tv-brand-mark" aria-hidden="true">EMC</span>
             <span className="tv-brand-text">
-              <strong>EconomyTracker</strong>
+              <strong>EMC-economytracker</strong>
               <small>EarthMC market terminal</small>
             </span>
           </Link>

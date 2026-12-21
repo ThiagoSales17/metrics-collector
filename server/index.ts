@@ -109,4 +109,4 @@ const server = Bun.serve({
   }
 });
 
-console.log(`\n  EconomyTracker\n  site:  http://localhost:${server.port}\n  api:   http://localhost:${server.port}/api/health\n`);
+console.log(`\n  EMC-economytracker\n  site:  http://localhost:${server.port}\n  api:   http://localhost:${server.port}/api/health\n`);

@@ -46,7 +46,7 @@ export function LoginPage() {
 
         <div className="panel auth-card">
           <div className="auth-card-head">
-            <span className="eyebrow">Conta EconomyTracker</span>
+            <span className="eyebrow">Conta EMC-economytracker</span>
             <h2>Entrar</h2>
             <p>Use seu e-mail e senha para acessar o dashboard.</p>
           </div>

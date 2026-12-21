@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "economytracker",
+      "name": "emc-economytracker",
       "dependencies": {
         "@fontsource-variable/instrument-sans": "^5.2.5",
         "@fontsource-variable/jetbrains-mono": "^5.2.5",

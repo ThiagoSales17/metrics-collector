@@ -10,10 +10,10 @@ export function PublicLayout() {
     <div className="landing-shell">
       <header className="landing-header wise-header">
         <div className="container landing-header-inner">
-          <Link to="/" className="landing-brand" aria-label="EconomyTracker — página inicial">
-            <span className="brand-mark" aria-hidden="true">ET</span>
+          <Link to="/" className="landing-brand" aria-label="EMC-economytracker — página inicial">
+            <span className="brand-mark" aria-hidden="true">EMC</span>
             <span className="brand-text">
-              <strong>EconomyTracker</strong>
+              <strong>EMC-economytracker</strong>
               <small>observatório econômico · EarthMC</small>
             </span>
           </Link>
@@ -44,8 +44,8 @@ export function PublicLayout() {
         <div className="container footer-grid">
           <div>
             <div className="footer-brand">
-              <span className="brand-mark small" aria-hidden="true">ET</span>
-              <strong>EconomyTracker</strong>
+              <span className="brand-mark small" aria-hidden="true">EMC</span>
+              <strong>EMC-economytracker</strong>
             </div>
             <p>Ferramenta de fã, sem vínculo com EarthMC, Mojang ou Microsoft. Os índices da Bolsa são sintéticos e não constituem ações, recomendação de investimento ou movimentação de gold.</p>
           </div>
@@ -65,7 +65,7 @@ export function PublicLayout() {
           </div>
         </div>
         <div className="container footer-bottom">
-          <span>EconomyTracker · projeto de fã</span>
+          <span>EMC-economytracker · projeto de fã</span>
           <span className="footer-credit">
             Criado por{" "}
             <a href="https://thiagosales.vercel.app/" target="_blank" rel="noopener noreferrer">

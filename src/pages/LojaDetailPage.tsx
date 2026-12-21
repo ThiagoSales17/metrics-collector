@@ -204,7 +204,7 @@ export function LojaDetailPage() {
             )}
             <button type="button" className="text-btn danger" onClick={report}><Flag size={13} /> Denunciar loja</button>
           </section>
-          {shop.owner_name && <section className="panel owner-card"><span className="eyebrow">Responsável</span><strong>{shop.owner_name}</strong><p className="muted small">Dono cadastrado no EconomyTracker.</p></section>}
+          {shop.owner_name && <section className="panel owner-card"><span className="eyebrow">Responsável</span><strong>{shop.owner_name}</strong><p className="muted small">Dono cadastrado no EMC-economytracker.</p></section>}
         </aside>
       </div>
     </div>

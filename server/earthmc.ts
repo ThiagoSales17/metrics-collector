@@ -38,7 +38,7 @@ export async function apiRequest(
         headers: {
           Authorization: `Bearer ${apiKey}`,
           ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-          "User-Agent": "EconomyTracker/0.1 (fan project)"
+          "User-Agent": "EMC-economytracker/0.1 (fan project)"
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: ctrl.signal
