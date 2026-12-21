@@ -1431,3 +1431,10 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .admin-verify-panel strong { display: inline-flex; align-items: center; gap: 6px; color: var(--tv-text-strong); }
 .admin-verify-panel span, .admin-verify-panel small { color: var(--tv-muted); font-size: 0.74rem; line-height: 1.45; }
 .shop-card-actions { flex-wrap: wrap; }
+
+.shop-locations-list { padding: 12px 16px; border-bottom: 1px solid var(--tv-border); display: flex; flex-direction: column; gap: 8px; }
+.shop-locations-list > strong { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--tv-muted); }
+.shop-location-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.shop-location-chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border: 1px solid var(--tv-border-strong); border-radius: 999px; color: var(--tv-text); font-family: var(--mono); font-size: 0.62rem; text-decoration: none; }
+.shop-location-chip:hover { border-color: var(--tv-text-strong); color: var(--tv-text-strong); }
+.shop-location-chip small { color: var(--tv-muted); }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Check, Edit3, Flag, MessageSquare, ShieldCheck, ShieldOff, Trash2, Store } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Edit3, Flag, MapPin, MessageSquare, ShieldCheck, ShieldOff, Trash2, Store } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtDate, fmtNum, fmtInt, timeAgo, unitPrice } from "../format";
@@ -84,8 +84,13 @@ export function LojaDetailPage() {
   if (!shop) return <div className="container page"><EmptyState title="Loja não encontrada." /></div>;
 
   const hasCoords = shop.x != null && shop.z != null;
-  const mapWorld = (shop.world || "minecraft:overworld").replace(":", "_");
-  const mapUrl = hasCoords ? `https://earthmc.net/map?world=${encodeURIComponent(mapWorld)}&x=${Math.round(shop.x)}&z=${Math.round(shop.z)}&zoom=6` : null;
+  const mapUrlFor = (x: any, y: any, z: any, world?: string | null) => {
+    if (x == null || z == null) return null;
+    const w = (world || shop.world || "minecraft:overworld").replace(":", "_");
+    return `https://earthmc.net/map?world=${encodeURIComponent(w)}&x=${Math.round(Number(x))}&z=${Math.round(Number(z))}&zoom=6`;
+  };
+  const mapUrl = mapUrlFor(shop.x, shop.y, shop.z, shop.world);
+  const locations = Array.isArray(shop.locations) ? shop.locations : [];
 
   return (
     <div className="container page shop-detail-page">
@@ -138,16 +143,32 @@ export function LojaDetailPage() {
           <RoutePanel shop={shop} />
 
           <section className="panel items-panel">
-            <div className="panel-head"><div><h3>Itens e preços</h3><span className="panel-note">{shop.items?.length || 0} anúncio{shop.items?.length === 1 ? "" : "s"} · preço unitário = preço da troca ÷ quantidade</span></div></div>
+            <div className="panel-head"><div><h3>Itens e preços</h3><span className="panel-note">{shop.items?.length || 0} anúncio{shop.items?.length === 1 ? "" : "s"}{locations.length > 1 ? ` · ${locations.length} localizações` : ""} · preço unitário = preço da troca ÷ quantidade</span></div></div>
+            {locations.length > 1 && (
+              <div className="shop-locations-list">
+                <strong>Localizações desta loja</strong>
+                <div className="shop-location-chips">
+                  {locations.map((loc: any, i: number) => {
+                    const href = mapUrlFor(loc.x, loc.y, loc.z, loc.world);
+                    return (
+                      <a key={loc.key || i} href={href || undefined} target="_blank" rel="noopener noreferrer" className="shop-location-chip" title="Abrir no mapa oficial">
+                        <MapPin size={12} /> {loc.town_name || "Sem town"}{loc.nation_name ? ` · ${loc.nation_name}` : ""} · {Math.round(Number(loc.x))}, {Math.round(Number(loc.y ?? 64))}, {Math.round(Number(loc.z))} <small>({loc.items})</small>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {shop.items?.length ? (
               <div className="table-scroll">
                 <table className="data-table">
-                  <thead><tr><th>Item</th><th>Tipo</th><th className="num">Preço da troca</th><th className="num">Qtd.</th><th className="num">Preço unitário</th><th className="num">Estoque</th></tr></thead>
+                  <thead><tr><th>Item</th><th>Tipo</th><th>Local</th><th className="num">Preço da troca</th><th className="num">Qtd.</th><th className="num">Preço unitário</th><th className="num">Estoque</th></tr></thead>
                   <tbody>
                     {shop.items.map((it: any) => (
                       <tr key={it.id}>
                         <td><span className="mc-item-label"><MinecraftItemIcon item={it.item} name={it.item_name} size={26} /><strong>{it.item_name || it.item}</strong></span></td>
                         <td><span className={`type-pill ${it.type}`}>{it.type === "buying" ? "Compra" : "Venda"}</span></td>
+                        <td className="small">{it.town_name || "—"}<br /><span className="muted mono">{it.x != null && it.z != null ? `${Math.round(Number(it.x))}, ${Math.round(Number(it.y ?? 64))}, ${Math.round(Number(it.z))}` : "—"}</span></td>
                         <td className="num mono">{fmtNum(it.price, 2)}</td>
                         <td className="num mono">{fmtNum(it.amount, 0)}</td>
                         <td className="num mono"><strong>{fmtNum(unitPrice(it.price, it.amount), 2)}</strong> <small className="muted">gold/item</small></td>
@@ -215,7 +236,7 @@ export function LojaDetailPage() {
               <div><dt>Status</dt><dd><VerifiedBadge status={shop.verification_status} small /></dd></div>
               <div><dt>Town</dt><dd>{shop.town_name || "—"}</dd></div>
               <div><dt>Nação</dt><dd>{shop.nation_name || "—"}</dd></div>
-              <div><dt>Coordenadas</dt><dd className="mono">{hasCoords ? `${Math.round(shop.x)}, ${Math.round(shop.y ?? 64)}, ${Math.round(shop.z)}` : "—"}</dd></div>
+              <div><dt>{locations.length > 1 ? "Coordenadas (principal)" : "Coordenadas"}</dt><dd className="mono">{hasCoords ? `${Math.round(shop.x)}, ${Math.round(shop.y ?? 64)}, ${Math.round(shop.z)}` : "—"}</dd></div>
               <div><dt>Fonte</dt><dd>{shop.source === "earthmc_api" ? "API oficial + SSE" : "Cadastro manual"}</dd></div>
               <div><dt>Atualização</dt><dd>{timeAgo(shop.updated_at)}</dd></div>
               {shop.verification_status === "verified" && <div><dt>Verificada em</dt><dd>{fmtDate(shop.verified_at || shop.last_verified_sync_at, true)}</dd></div>}
