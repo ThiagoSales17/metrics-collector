@@ -100,7 +100,7 @@ export function DashboardPage() {
             <div className="hero-market">
               <div className="hero-market-head">
                 <div>
-                  <span className="ticker">ETG · {intraday?.bars?.length ? "PREGÃO INTRADIÁRIO REAL · 09–10/10" : "BOLSA"}</span>
+                  <span className="ticker">ETG · {intraday?.bars?.length ? "PREGÃO INTRADIÁRIO REAL" : "BOLSA"}</span>
                   <strong>{showChart.asset?.display_name || global?.name || "Índice Global"}</strong>
                 </div>
                 <div className="hero-market-level">
@@ -115,7 +115,7 @@ export function DashboardPage() {
                 <div className="market-block black"><span>ATIVOS</span><strong>{bolsa?.breadth?.total ?? 0}</strong></div>
               </div>
               <div className="hero-market-foot">
-                <span>{intraday?.bars?.length ? "Série intradiária real · coletas a cada 15–35 min em 09–10/10/2026" : `Base 100 · ${fmtDate(showBars?.[0]?.bucket_start)}`}</span>
+                <span>{intraday?.bars?.length ? "Sessão intradiária real · coletas a cada ~5 min" : `Base 100 · ${fmtDate(showBars?.[0]?.bucket_start)}`}</span>
                 <Link to="/dashboard/bolsa" className="text-link light">Abrir dashboard da Bolsa <ArrowUpRight size={14} /></Link>
               </div>
             </div>
@@ -148,8 +148,8 @@ export function DashboardPage() {
           <div className="notice-strip">
             <RefreshCw size={15} />
             <span>
-              A coleta automática de 15 em 15 minutos está agendada, mas aguarda <code>EARTHMC_API_KEY</code> no servidor.
-              Enquanto isso, o painel usa os snapshots reais do repositório base (25/10 a 15/11/2026) + série intradiária real de 09–10/10.
+              A coleta automática está agendada a cada {collector.intervalMinutes} min, mas aguarda <code>EARTHMC_API_KEY</code> no servidor.
+              Enquanto isso, o painel usa os snapshots e séries reais disponíveis no banco.
             </span>
             <Link to="/dashboard/metodologia">Entenda os dados →</Link>
           </div>

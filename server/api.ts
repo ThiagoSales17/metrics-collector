@@ -187,6 +187,18 @@ function assetBars(assetId: number, period: string | null) {
   const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(assetId) as any[];
   if (!all.length) return { bars: [], anchor: null as string | null };
   if (period === "intraday") {
+    // Sessão atual: dia UTC do último candle disponível.
+    const lastMs = Date.parse(all[all.length - 1].bucket_start);
+    if (Number.isFinite(lastMs)) {
+      const day = new Date(lastMs);
+      const start = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
+      const end = start + 86_400_000;
+      const currentDay = all.filter((b) => {
+        const t = Date.parse(b.bucket_start);
+        return Number.isFinite(t) && t >= start && t < end;
+      });
+      if (currentDay.length) return { bars: currentDay, anchor: currentDay[currentDay.length - 1].bucket_start as string };
+    }
     const intraday = all.filter((b) => String(b.coverage_json || "").includes("history_intraday"));
     if (intraday.length) return { bars: intraday, anchor: intraday[intraday.length - 1].bucket_start as string };
   }
@@ -230,6 +242,17 @@ function bolsaOverview(url: URL, user: User | null) {
       obsByAsset.get(o.asset_id)!.push(o);
     }
   }
+  // Carrega as barras de todos os ativos do escopo em uma única consulta (evita 2 queries por ativo).
+  const barsByAsset = new Map<number, any[]>();
+  if (ids.length) {
+    const barRows = db.query(
+      `SELECT asset_id, bucket_start, volume_gold, no_new_data, trade_count FROM market_bars WHERE asset_id IN (${ids.map(() => "?").join(",")}) ORDER BY asset_id ASC, bucket_start ASC`
+    ).all(...ids) as any[];
+    for (const b of barRows) {
+      if (!barsByAsset.has(b.asset_id)) barsByAsset.set(b.asset_id, []);
+      barsByAsset.get(b.asset_id)!.push(b);
+    }
+  }
   const watchSet = new Set<string>();
   if (user) {
     const w = db.query("SELECT a.ticker FROM market_watchlist w JOIN market_assets a ON a.id = w.asset_id WHERE w.user_id = ?").all(user.id) as Array<{ ticker: string }>;
@@ -247,10 +270,17 @@ function bolsaOverview(url: URL, user: User | null) {
     const prev = inRange.length > 1 ? inRange[0] : obs[obs.length - 2] || latest;
     const changePct = prev && prev.level > 0 ? ((latest.level / prev.level) - 1) * 100 : 0;
     const coverage = JSON.parse(latest.coverage_json || "{}");
-    const lastBar = db.query("SELECT volume_gold, no_new_data FROM market_bars WHERE asset_id = ? ORDER BY bucket_start DESC LIMIT 1").get(a.id) as any;
-    const volRow = db.query(
-      "SELECT COALESCE(SUM(volume_gold),0) AS gold, COALESCE(SUM(trade_count),0) AS trades FROM market_bars WHERE asset_id = ? AND bucket_start >= ?"
-    ).get(a.id, new Date(anchorMs - (p?.ms ?? 30 * 86400_000)).toISOString()) as any;
+    const assetBars = barsByAsset.get(a.id) || [];
+    const lastBar = assetBars.length ? assetBars[assetBars.length - 1] : null;
+    const volumeCutoff = anchorMs - (p?.ms ?? 30 * 86400_000);
+    let volumeGold = 0;
+    let trades = 0;
+    for (const b of assetBars) {
+      if (Date.parse(b.bucket_start) >= volumeCutoff) {
+        volumeGold += Number(b.volume_gold) || 0;
+        trades += Number(b.trade_count) || 0;
+      }
+    }
     return {
       id: a.id,
       kind: a.kind,
@@ -266,8 +296,8 @@ function bolsaOverview(url: URL, user: User | null) {
       changeFrom: prev?.ts ?? latest.ts,
       coverage,
       nComponents: latest.n_components,
-      volumeGold: Number(volRow?.gold) || 0,
-      trades: Number(volRow?.trades) || 0,
+      volumeGold,
+      trades,
       watchlisted: watchSet.has(a.ticker),
       latestBar: lastBar ?? null
     };
@@ -336,8 +366,7 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
   const barsInfo = assetBars(asset.id, period);
   const latest = obs[obs.length - 1] || null;
   const prev = obs[obs.length - 2] || null;
-  const intradayObs = period === "intraday" ? obs.filter((o) => String(o.coverage_json || "").includes("history_intraday")) : [];
-  const focus = intradayObs.length ? intradayObs[intradayObs.length - 1] : latest;
+  const focus = latest;
   let changePct = 0;
   let changeFrom: string | null = null;
   if (barsInfo.bars.length >= 2) {
@@ -379,7 +408,7 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
     shopItems,
     topComponents,
     watchlisted: watch,
-    hasHistory: (intradayObs.length ? intradayObs.length : obs.length) > 1
+    hasHistory: obs.length > 1
   };
 }
 

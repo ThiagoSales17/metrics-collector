@@ -60,7 +60,7 @@ export function MetodologiaPage() {
             <p>Se uma dimensão não tem base positiva ou cobertura suficiente, ela fica de fora e o peso é redistribuído. Cada observação guarda as dimensões usadas, a cobertura e a versão da metodologia.</p>
             <h3>Dimensões</h3>
             <ul>
-              <li><strong>Global:</strong> capital dos jogadores (Σ saldos virtuais observados), população observada e número de towns. O seed inclui a série intradiária real de 09–10/10 (coletas a cada 15–35 min) para candles OHLC; os snapshots semanais entram nas datas reais. Atividade registrada e oferta em estoque entram quando há lojas verificadas opt-in com cobertura mínima.</li>
+              <li><strong>Global:</strong> capital dos jogadores (Σ saldos virtuais observados), população observada e número de towns. O range Intradiário usa o dia UTC mais recente com observações reais (coleta ao vivo a cada ~5 min); a série histórica de 09–10/10 (coletas a cada 15–35 min) permanece acessível no range Tudo, e os snapshots semanais entram nas datas reais. Atividade registrada e oferta em estoque entram quando há lojas verificadas opt-in com cobertura mínima.</li>
               <li><strong>Nação e Town:</strong> cofre institucional, população e território; atividade/oferta das lojas verificadas opt-in da região quando há cobertura.</li>
               <li><strong>Loja:</strong> estoque ofertado, unidades em estoque e anúncios ativos; lojas verificadas também usam receita rastreada, unidades e transações dos últimos 30 dias.</li>
             </ul>
@@ -91,8 +91,8 @@ export function MetodologiaPage() {
               <li><strong>Índice de preços e inflação/deflação observada:</strong> índice encadeado de Jevons sobre itens pareados entre dias consecutivos: <code>I_t = I_(t−1) × exp(mean(ln(p_i,t / p_i,t−1)))</code>. Exige ≥10 itens pareados e ≥3 lojas por período. O histórico é gravado em <code>item_price_observations</code> a cada sincronização; sem histórico suficiente, o indicador permanece indisponível.</li>
               <li><strong>Preços anunciados ≠ transações:</strong> anúncios de lojas não são vendas realizadas. Apenas eventos SSE <code>ShopSoldItem</code> alimentam volume e receita transacionada.</li>
             </ul>
-            <h3>Situação atual do seed</h3>
-            <p>O seed possui 15 observações intradiárias reais do ETG em 09–10/10/2026 (7 barras horárias) e 4 snapshots semanais. Por isso SMA/EMA de janelas curtas podem aparecer no ETG intradiário, enquanto SMA 20, Bollinger, RSI 14 e MACD ficam bloqueados por histórico insuficiente. Não há lojas/eventos registrados no seed, portanto volume e inflação aparecem como indisponíveis até a coleta real.</p>
+            <h3>Situação atual dos dados</h3>
+            <p>O seed histórico possui 15 observações intradiárias reais do ETG em 09–10/10/2026 (7 barras horárias) e 4 snapshots semanais. O range Intradiário usa o dia UTC mais recente com observações reais, atualizado a cada ~5 min pela coleta ao vivo; o histórico de 09–10/10 continua disponível no range Tudo. Indicadores seguem limitados pelo histórico mínimo de barras da série selecionada. Sem lojas/eventos registrados, volume e inflação aparecem como indisponíveis.</p>
             <Link to="/dashboard" className="text-link">Abrir terminal <ArrowUpRight size={14} /></Link>
           </section>
 

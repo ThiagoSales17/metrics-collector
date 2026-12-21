@@ -89,8 +89,27 @@ function eventBuckets(asset: AssetRow, startIso: string, endIso: string, timefra
 function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, observations: any[]) {
   let filtered = observations;
   if (range === "intraday") {
-    const intraday = observations.filter((o) => String(o.coverage_json || "").includes("history_intraday"));
-    if (intraday.length) filtered = intraday;
+    // Sessão intradiária = dia UTC mais recente com observações reais.
+    // O seed histórico de 09–10/10 continua disponível no range "Tudo".
+    const last = observations[observations.length - 1];
+    const lastMs = last ? Date.parse(last.ts) : NaN;
+    if (Number.isFinite(lastMs)) {
+      const day = new Date(lastMs);
+      const start = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
+      const end = start + 86_400_000;
+      const latestDay = observations.filter((o) => {
+        const t = Date.parse(o.ts);
+        return Number.isFinite(t) && t >= start && t < end;
+      });
+      if (latestDay.length) filtered = latestDay;
+      else {
+        const intraday = observations.filter((o) => String(o.coverage_json || "").includes("history_intraday"));
+        if (intraday.length) filtered = intraday;
+      }
+    } else {
+      const intraday = observations.filter((o) => String(o.coverage_json || "").includes("history_intraday"));
+      if (intraday.length) filtered = intraday;
+    }
   } else if (PERIOD_MS[range] && observations.length) {
     const anchor = Date.parse(observations[observations.length - 1].ts);
     const cutoff = anchor - PERIOD_MS[range];
@@ -712,6 +731,6 @@ export function publicMarketPreview() {
       latestLevel: latestObs?.level ?? null,
       latestAt: latestObs?.ts ?? null
     },
-    source: "API oficial EarthMC v4 · snapshots reais + série intradiária de 09–10/10/2026"
+    source: "API oficial EarthMC v4 · snapshots e observações reais (coleta ~5 min)"
   };
 }

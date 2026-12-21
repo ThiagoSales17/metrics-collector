@@ -162,7 +162,7 @@ export function LandingPage() {
             <div className="wise-card-head">
               <div>
                 <span className="wise-card-kicker">{preview?.asset?.ticker || "ETG"} · {preview?.asset?.name || "Índice Global"}</span>
-                <small>{preview ? `${preview.timeframe} · ${preview.range === "intraday" ? "série intradiária real 09–10/10/2026" : fmtDate(preview.summary?.snapshotDate)}` : "carregando série real…"}</small>
+                <small>{preview ? `${preview.timeframe} · ${preview.range === "intraday" ? "sessão intradiária real" : fmtDate(preview.summary?.snapshotDate)}` : "carregando série real…"}</small>
               </div>
               <span className="wise-live-badge"><i /> dados reais</span>
             </div>
