@@ -138,8 +138,8 @@ export function ShopEditorPage() {
           <h1>{editing ? form.display_name || "Editar loja" : "Coloque sua loja no mapa."}</h1>
           <p className="page-lede">
             {editing
-              ? "Atualize identidade, imagens e localização. Os itens e preços são sincronizados automaticamente pela API oficial do EarthMC."
-              : "Cadastro manual entra como Não verificada. Os itens não são digitados: conecte sua API key em Minha loja para sincronizar tudo automaticamente."}
+              ? "Atualize identidade, imagens, localização e, em lojas manuais, os itens aproximados. Lojas verificadas têm os itens sincronizados automaticamente pela API oficial."
+              : "Cadastro manual entra como Não verificada e permite informar itens aproximados. Para sincronizar tudo automaticamente e obter o selo Verificada, conecte sua API key em Minha loja."}
           </p>
         </div>
       </header>

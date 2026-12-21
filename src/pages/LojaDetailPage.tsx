@@ -133,7 +133,7 @@ export function LojaDetailPage() {
                   </tbody>
                 </table>
               </div>
-            ) : <p className="muted">Nenhum item sincronizado ainda. Lojas verificadas recebem os itens automaticamente pela API oficial; lojas manuais não possuem cadastro manual de itens.</p>}
+            ) : <p className="muted">Nenhum item informado ainda. Em lojas manuais, o dono pode adicionar itens aproximados na edição; lojas verificadas sincronizam os itens automaticamente pela API oficial.</p>}
           </section>
 
           <section className="reviews-section" id="avaliacoes">
