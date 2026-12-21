@@ -205,6 +205,17 @@ export function minecraftAssetCandidates(rawId: string, rawName?: string | null)
   };
 
   const ids = [rawId, rawName || ""].map(normalize).filter(Boolean);
+  // Ícones 128x128 de public/mc/items têm prioridade (pacote de itens/blocos).
+  for (const id of ids) {
+    if (MC_ITEM_TEXTURES.has(id)) push(`/mc/items/${id}.png`, "render");
+    const alias = ITEM_ALIASES[id];
+    if (alias && MC_ITEM_TEXTURES.has(alias)) push(`/mc/items/${alias}.png`, "render");
+  }
+  for (const id of ids) {
+    for (const block of blockCandidates(id)) {
+      if (MC_ITEM_TEXTURES.has(block)) push(`/mc/items/${block}.png`, "render");
+    }
+  }
   for (const id of ids) {
     for (const block of blockCandidates(id)) {
       if (MC_BLOCK_RENDERS.has(block)) push(`/mc/blocks/${block}.png`, "render");
@@ -215,8 +226,7 @@ export function minecraftAssetCandidates(rawId: string, rawName?: string | null)
   }
   for (const id of ids) {
     const alias = ITEM_ALIASES[id];
-    if (alias && MC_ITEM_TEXTURES.has(alias)) push(`/mc/items/${alias}.png`, "texture");
-    if (MC_ITEM_TEXTURES.has(id)) push(`/mc/items/${id}.png`, "texture");
+    if (alias && MC_BLOCK_TEXTURES.has(alias)) push(`/mc/textures/block/${alias}.png`, "texture");
     if (MC_BLOCK_TEXTURES.has(id)) push(`/mc/textures/block/${id}.png`, "texture");
   }
   for (const id of ids) {
