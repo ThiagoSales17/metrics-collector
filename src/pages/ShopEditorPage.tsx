@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Image as ImageIcon, Info, Save, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Image as ImageIcon, Info, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, Loading } from "../components/ui";
+
+type ItemDraft = { item_name: string; type: "selling" | "buying"; price: string; amount: string; stock: string };
+const emptyItem = (): ItemDraft => ({ item_name: "", type: "selling", price: "", amount: "1", stock: "" });
+
+function parseCoord(value: string): number | null {
+  const clean = String(value ?? "").trim().replace(",", ".");
+  if (clean === "") return null;
+  const n = Number(clean);
+  return Number.isFinite(n) ? n : null;
+}
 
 const emptyForm = {
   display_name: "",
@@ -29,6 +39,7 @@ export function ShopEditorPage() {
   const [loading, setLoading] = useState(editing);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ ...emptyForm });
+  const [items, setItems] = useState<ItemDraft[]>([emptyItem()]);
   const [source, setSource] = useState("manual");
   const [itemCount, setItemCount] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -58,6 +69,15 @@ export function ShopEditorPage() {
         });
         setSource(shop.source);
         setItemCount(shop.items?.length || 0);
+        setItems(shop.items?.length
+          ? shop.items.map((i: any) => ({
+              item_name: i.item_name || i.item || "",
+              type: i.type === "buying" ? "buying" : "selling",
+              price: String(i.price ?? ""),
+              amount: String(i.amount ?? 1),
+              stock: String(i.stock ?? "")
+            }))
+          : [emptyItem()]);
       } catch (e) { setError(e instanceof Error ? e.message : "Erro"); }
       finally { setLoading(false); }
     })();
@@ -68,11 +88,22 @@ export function ShopEditorPage() {
     setSaving(true); setError(null);
     const payload: any = {
       ...form,
-      x: form.x === "" ? null : Number(form.x),
-      y: form.y === "" ? null : Number(form.y),
-      z: form.z === "" ? null : Number(form.z)
+      x: parseCoord(form.x),
+      y: parseCoord(form.y),
+      z: parseCoord(form.z)
     };
-    if (source !== "earthmc_api") payload.index_opt_in = false;
+    if (source !== "earthmc_api") {
+      payload.index_opt_in = false;
+      payload.items = items
+        .filter((it) => it.item_name.trim())
+        .map((it) => ({
+          item_name: it.item_name.trim(),
+          type: it.type,
+          price: Number(it.price),
+          amount: Number(it.amount),
+          stock: Number(it.stock || 0)
+        }));
+    }
     try {
       if (editing) {
         const res = await api<any>(`/api/shops/${slug}`, { method: "PATCH", json: payload });
@@ -83,6 +114,10 @@ export function ShopEditorPage() {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Erro ao salvar"); }
     finally { setSaving(false); }
+  }
+
+  function updateItem(idx: number, patch: Partial<ItemDraft>) {
+    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   }
 
   if (authLoading || loading) return <div className="container page"><Loading /></div>;
@@ -121,9 +156,9 @@ export function ShopEditorPage() {
             <label className="field"><span>Nação</span><input maxLength={60} value={form.nation_name} onChange={(e) => setForm({ ...form, nation_name: e.target.value })} placeholder="Ex.: France (alternativa /n spawn)" /></label>
           </div>
           <div className="form-grid three">
-            <label className="field"><span>X *</span><input type="number" value={form.x} onChange={(e) => setForm({ ...form, x: e.target.value })} placeholder="100" /></label>
-            <label className="field"><span>Y</span><input type="number" value={form.y} onChange={(e) => setForm({ ...form, y: e.target.value })} placeholder="64" /></label>
-            <label className="field"><span>Z *</span><input type="number" value={form.z} onChange={(e) => setForm({ ...form, z: e.target.value })} placeholder="200" /></label>
+            <label className="field"><span>X *</span><input type="number" step="any" value={form.x} onChange={(e) => setForm({ ...form, x: e.target.value })} placeholder="Ex.: -15580" /></label>
+            <label className="field"><span>Y</span><input type="number" step="any" value={form.y} onChange={(e) => setForm({ ...form, y: e.target.value })} placeholder="Ex.: 64" /></label>
+            <label className="field"><span>Z *</span><input type="number" step="any" value={form.z} onChange={(e) => setForm({ ...form, z: e.target.value })} placeholder="Ex.: -16395" /></label>
           </div>
           <label className="field"><span>Observação de rota (opcional)</span><input maxLength={400} value={form.route_note} onChange={(e) => setForm({ ...form, route_note: e.target.value })} placeholder="Ex.: entrar pela praça, loja ao lado do banco; andar 200 blocos ao norte do spawn" /></label>
           <div className="inline-note"><Info size={14} /> O EarthMC não tem <code>/tp x y z</code>. Vamos exibir o comando de spawn da town/nação com condição de acesso + coordenadas + link do mapa.</div>
@@ -153,11 +188,36 @@ export function ShopEditorPage() {
         </div>
 
         <div className="form-section">
-          <h3><ShieldCheck size={16} /> Itens e preços</h3>
-          <div className="inline-note">
-            <Info size={14} /> Os itens, preços e estoque das lojas são preenchidos automaticamente pela sincronização com o endpoint <code>/shop</code> da API oficial do EarthMC{verified ? ` (${itemCount} item(ns) sincronizado(s))` : ""}. Não existe cadastro manual de itens.
+          <div className="section-head compact">
+            <div>
+              <h3><ShieldCheck size={16} /> Itens e preços</h3>
+              <span className="panel-note">Preço é o valor da troca inteira; o preço unitário é calculado automaticamente.</span>
+            </div>
+            {!verified && <button type="button" className="btn btn-outline btn-small" onClick={() => setItems([...items, emptyItem()])}><Plus size={14} /> Adicionar item</button>}
           </div>
-          {!verified && <p className="muted small">Esta loja é manual/não verificada e não possui itens até você conectar sua API key em <Link to="/dashboard/minha-loja">Minha loja</Link>.</p>}
+          {verified ? (
+            <div className="inline-note">
+              <Info size={14} /> Itens, preços e estoque desta loja são sincronizados automaticamente pelo endpoint <code>/shop</code> da API oficial do EarthMC ({itemCount} item(ns) sincronizado(s)).
+            </div>
+          ) : (
+            <>
+              <div className="inline-note">
+                <Info size={14} /> Loja manual/não verificada: informe itens aproximados (opcional). Eles aparecem no diretório e no Mercado como dados declarados e não entram na Bolsa. Para sincronizar automaticamente, conecte sua API key em <Link to="/dashboard/minha-loja">Minha loja</Link>.
+              </div>
+              <div className="item-editor">
+                {items.map((it, idx) => (
+                  <div key={idx} className="item-row">
+                    <label className="field grow"><span>Item</span><input value={it.item_name} onChange={(e) => updateItem(idx, { item_name: e.target.value })} placeholder="Ex.: Diamante" /></label>
+                    <label className="field"><span>Tipo</span><select value={it.type} onChange={(e) => updateItem(idx, { type: e.target.value as any })}><option value="selling">Vende</option><option value="buying">Compra</option></select></label>
+                    <label className="field narrow-field"><span>Preço (gold)</span><input type="number" min="0" step="0.01" value={it.price} onChange={(e) => updateItem(idx, { price: e.target.value })} placeholder="64" /></label>
+                    <label className="field narrow-field"><span>Qtd./troca</span><input type="number" min="1" step="1" value={it.amount} onChange={(e) => updateItem(idx, { amount: e.target.value })} placeholder="1" /></label>
+                    <label className="field narrow-field"><span>Estoque</span><input type="number" min="0" step="1" value={it.stock} onChange={(e) => updateItem(idx, { stock: e.target.value })} placeholder="10" /></label>
+                    {items.length > 1 && <button type="button" className="icon-btn danger" onClick={() => setItems(items.filter((_, i) => i !== idx))} aria-label="Remover item"><Trash2 size={16} /></button>}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="form-section">

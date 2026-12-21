@@ -72,7 +72,8 @@ export function LojaDetailPage() {
   if (!shop) return <div className="container page"><EmptyState title="Loja não encontrada." /></div>;
 
   const hasCoords = shop.x != null && shop.z != null;
-  const mapUrl = hasCoords ? `https://map.earthmc.net/?world=${encodeURIComponent((shop.world || "minecraft:overworld").replace(":", "_"))}&x=${Math.round(shop.x)}&y=${Math.round(shop.y ?? 64)}&z=${Math.round(shop.z)}` : null;
+  const mapWorld = (shop.world || "minecraft:overworld").replace(":", "_");
+  const mapUrl = hasCoords ? `https://earthmc.net/map?world=${encodeURIComponent(mapWorld)}&x=${Math.round(shop.x)}&z=${Math.round(shop.z)}&zoom=6` : null;
 
   return (
     <div className="container page shop-detail-page">

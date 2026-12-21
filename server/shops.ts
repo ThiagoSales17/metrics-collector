@@ -147,6 +147,29 @@ export type ShopItemInput = {
   stock?: number | string;
 };
 
+/** Itens aproximados de lojas manuais/não verificadas (lojas da API têm itens sincronizados do /shop). */
+function normalizeItems(items: ShopItemInput[] | undefined) {
+  if (!Array.isArray(items)) return [];
+  const out: Array<{ item: string; item_name: string; type: string; price: number; amount: number; stock: number }> = [];
+  for (const it of items.slice(0, 100)) {
+    const name = String(it.item_name || it.item || "").trim().slice(0, 80);
+    if (!name) continue;
+    const price = Number(it.price);
+    const amount = Number(it.amount);
+    const stock = Number(it.stock);
+    if (!Number.isFinite(price) || price < 0) continue;
+    out.push({
+      item: String(it.item || slugify(name).toUpperCase().replace(/-/g, "_")).slice(0, 80),
+      item_name: name,
+      type: it.type === "buying" ? "buying" : "selling",
+      price,
+      amount: Number.isFinite(amount) && amount > 0 ? amount : 1,
+      stock: Number.isFinite(stock) && stock >= 0 ? stock : 0
+    });
+  }
+  return out;
+}
+
 function cleanImageUrl(input: any): string | null {
   if (input === undefined || input === null) return null;
   const raw = String(input).trim().slice(0, 600);
@@ -160,11 +183,8 @@ function cleanImageUrl(input: any): string | null {
 export function createManualShop(userId: number, input: any) {
   const displayName = String(input.display_name || "").trim().slice(0, 80);
   if (displayName.length < 3) throw new Error("Informe um nome para a loja (mínimo 3 caracteres).");
-  if (input.items !== undefined) {
-    const attempted = Array.isArray(input.items) ? input.items.filter((it: any) => String(it?.item_name || it?.item || "").trim()).length : 0;
-    if (attempted > 0) throw new Error("Os itens das lojas são sincronizados automaticamente pela API oficial e não podem ser cadastrados manualmente.");
-  }
   if (input.index_opt_in) throw new Error("Participação na Bolsa exige loja verificada sincronizada pela API oficial.");
+  const items = normalizeItems(input.items);
   const x = input.x === "" || input.x == null ? null : Number(input.x);
   const y = input.y === "" || input.y == null ? null : Number(input.y);
   const z = input.z === "" || input.z == null ? null : Number(input.z);
@@ -190,7 +210,12 @@ export function createManualShop(userId: number, input: any) {
       x != null && z != null ? `manual:${Math.floor(x / 16)}:${Math.floor(z / 16)}` : null,
       now, now
     );
-    return Number(res.lastInsertRowid);
+    const shopId = Number(res.lastInsertRowid);
+    for (const it of items) {
+      db.query("INSERT INTO shop_items (shop_id, item, item_name, type, price, amount, stock, is_approximate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)")
+        .run(shopId, it.item, it.item_name, it.type, it.price, it.amount, it.stock, now);
+    }
+    return shopId;
   });
   return getPublicShopById(id, userId);
 }
@@ -206,12 +231,6 @@ export function updateShop(shopId: number, userId: number, input: any) {
   if (!shop) throw new Error("Loja não encontrada.");
   if (shop.owner_user_id !== userId) throw new Error("Você não tem permissão para editar esta loja.");
   if (shop.status === "removed") throw new Error("Loja removida.");
-  if (input.items !== undefined) {
-    const attempted = Array.isArray(input.items) ? input.items.filter((it: any) => String(it?.item_name || it?.item || "").trim()).length : 0;
-    if (attempted > 0 || (Array.isArray(input.items) && input.items.length > 0)) {
-      throw new Error("Os itens das lojas são sincronizados automaticamente pela API oficial e não podem ser editados manualmente.");
-    }
-  }
   const now = nowIso();
   const displayName = input.display_name != null ? String(input.display_name).trim().slice(0, 80) : shop.display_name;
   if (displayName.length < 3) throw new Error("Nome da loja muito curto.");
@@ -226,6 +245,10 @@ export function updateShop(shopId: number, userId: number, input: any) {
   }
   const bannerUrl = input.banner_url !== undefined ? cleanImageUrl(input.banner_url) : shop.banner_url;
   const iconUrl = input.icon_url !== undefined ? cleanImageUrl(input.icon_url) : shop.icon_url;
+  const items = input.items !== undefined ? normalizeItems(input.items) : null;
+  if (shop.source === "earthmc_api" && items) {
+    throw new Error("Os itens de uma loja verificada vêm da API oficial e não podem ser editados manualmente.");
+  }
   transaction(() => {
     db.query(
       `UPDATE shops SET display_name = ?, description = ?, town_name = ?, nation_name = ?, x = ?, y = ?, z = ?, route_note = ?, contact = ?,
@@ -243,6 +266,13 @@ export function updateShop(shopId: number, userId: number, input: any) {
       bannerUrl, iconUrl,
       directoryPublished, indexOptIn, indexOptIn, now, now, shopId
     );
+    if (items) {
+      db.query("DELETE FROM shop_items WHERE shop_id = ?").run(shopId);
+      for (const it of items) {
+        db.query("INSERT INTO shop_items (shop_id, item, item_name, type, price, amount, stock, is_approximate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)")
+          .run(shopId, it.item, it.item_name, it.type, it.price, it.amount, it.stock, now);
+      }
+    }
   });
   if (indexOptIn) {
     ensureShopAsset(shopId);
