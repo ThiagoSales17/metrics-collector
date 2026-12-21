@@ -1422,3 +1422,6 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--tv-text); o
 .dash-chart-panel .candle-tooltip small,
 .chart-shell.dark .candle-tooltip small,
 .bolsa-hero-card .candle-tooltip small { color: var(--tv-muted); }
+
+.tv-lang-btn { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; padding: 9px 10px; border: 1px solid var(--tv-border-strong); background: transparent; color: var(--tv-text); font-family: var(--mono); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; border-radius: 2px; }
+.tv-lang-btn:hover { background: var(--tv-surface-2); color: var(--tv-text-strong); border-color: var(--tv-text); }

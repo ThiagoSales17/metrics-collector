@@ -6,9 +6,12 @@ import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 import "./terminal.css";
 import App from "./App";
+import { LandingLangProvider } from "./landingLang";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <LandingLangProvider>
+      <App />
+    </LandingLangProvider>
   </React.StrictMode>
 );

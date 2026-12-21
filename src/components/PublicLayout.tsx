@@ -1,34 +1,19 @@
-import { useEffect, useState } from "react";
 import { Link, Outlet } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Globe } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { useAuth } from "../auth";
-import { LandingLangContext, type LandingLang } from "../landingLang";
+import { useLandingLang } from "../landingLang";
 import { PUBLIC_COPY } from "../landingTranslations";
-
-const LANG_STORAGE_KEY = "emc-landing-lang";
+import { LangToggle } from "./LangToggle";
 
 export function PublicLayout() {
   const { user } = useAuth();
   const dashboardTarget = user ? "/dashboard" : "/login";
-  const [lang, setLang] = useState<LandingLang>(() => {
-    try {
-      return window.localStorage.getItem(LANG_STORAGE_KEY) === "en" ? "en" : "pt";
-    } catch {
-      return "pt";
-    }
-  });
+  const { lang } = useLandingLang();
   const c = PUBLIC_COPY[lang];
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
-    } catch {}
-    document.documentElement.lang = lang === "en" ? "en" : "pt-BR";
-  }, [lang]);
 
   return (
-    <LandingLangContext.Provider value={{ lang, setLang }}>
-      <div className="landing-shell">
+    <div className="landing-shell">
         <header className="landing-header wise-header">
           <div className="container landing-header-inner">
             <Link to="/" className="landing-brand" aria-label={c.brandHomeAria}>
@@ -46,16 +31,7 @@ export function PublicLayout() {
             </nav>
 
             <div className="landing-header-actions">
-              <button
-                type="button"
-                className="wise-lang-btn"
-                onClick={() => setLang(lang === "pt" ? "en" : "pt")}
-                aria-label={c.langToggleAria}
-                title={c.langToggleAria}
-              >
-                <Globe size={14} />
-                <span>{c.langToggleLabel}</span>
-              </button>
+              <LangToggle className="wise-lang-btn" />
               {!user && (
                 <Link to="/login" className="wise-login-link">{c.login}</Link>
               )}
@@ -107,7 +83,6 @@ export function PublicLayout() {
             <span>{c.earthmcData} <a href="https://earthmc.net" target="_blank" rel="noopener noreferrer">earthmc.net</a></span>
           </div>
         </footer>
-      </div>
-    </LandingLangContext.Provider>
+    </div>
   );
 }
