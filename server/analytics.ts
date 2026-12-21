@@ -90,7 +90,6 @@ export function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, 
   let filtered = observations;
   if (range === "intraday") {
     // Sessão intradiária = dia UTC mais recente com observações reais.
-    // O seed histórico de 09–10/10 continua disponível no range "Tudo".
     const last = observations[observations.length - 1];
     const lastMs = last ? Date.parse(last.ts) : NaN;
     if (Number.isFinite(lastMs)) {
@@ -102,13 +101,6 @@ export function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, 
         return Number.isFinite(t) && t >= start && t < end;
       });
       if (latestDay.length) filtered = latestDay;
-      else {
-        const intraday = observations.filter((o) => String(o.coverage_json || "").includes("history_intraday"));
-        if (intraday.length) filtered = intraday;
-      }
-    } else {
-      const intraday = observations.filter((o) => String(o.coverage_json || "").includes("history_intraday"));
-      if (intraday.length) filtered = intraday;
     }
   } else if (PERIOD_MS[range] && observations.length) {
     const anchor = Date.parse(observations[observations.length - 1].ts);
@@ -118,7 +110,7 @@ export function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, 
 
   const buckets = new Map<number, {
     open: number; high: number; low: number; close: number; n: number;
-    nComponents: number; coverage: string | null; firstTs: string; lastTs: string;
+    nComponents: number; firstTs: string; lastTs: string;
   }>();
   for (const o of filtered) {
     const tsMs = Date.parse(o.ts);
@@ -131,7 +123,6 @@ export function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, 
       buckets.set(key, {
         open: level, high: level, low: level, close: level, n: 1,
         nComponents: Number(o.n_components) || 0,
-        coverage: o.coverage_json || null,
         firstTs: o.ts, lastTs: o.ts
       });
     } else {
@@ -140,7 +131,6 @@ export function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, 
       cur.close = level;
       cur.n += 1;
       cur.nComponents = Number(o.n_components) || cur.nComponents;
-      cur.coverage = o.coverage_json || cur.coverage;
       cur.lastTs = o.ts;
     }
   }
@@ -165,7 +155,7 @@ export function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, 
       observation_count: b.n,
       no_new_data: b.n === 1 ? 1 : 0,
       n_components: b.nComponents,
-      coverage_json: b.coverage
+      coverage_json: null
     });
   }
 
@@ -517,12 +507,15 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
     }
   }
   const indicators = computeAssetIndicators(built.bars);
-  const latestObs = observations[observations.length - 1] || null;
+  const rawLatest = observations[observations.length - 1] || null;
+  const latestObs = rawLatest || (asset.latest_ts ? { ts: asset.latest_ts, level: asset.latest_level } : null);
   const latestSnap = db.query("SELECT * FROM snapshots ORDER BY collected_at DESC LIMIT 1").get() as any;
   const watchlisted = userId ? Boolean(db.query("SELECT 1 FROM market_watchlist WHERE user_id = ? AND asset_id = ?").get(userId, asset.id)) : false;
   const availableTimeframes = timeframeAvailability(asset, observations);
-  const coverage = latestObs ? JSON.parse(latestObs.coverage_json || "{}") : {};
-  const dimensions = latestObs ? JSON.parse(latestObs.dimensions_json || "{}") : {};
+  let coverage: any = {};
+  let dimensions: any = {};
+  try { coverage = JSON.parse(asset.latest_coverage_json || "{}"); } catch {}
+  try { dimensions = JSON.parse(asset.latest_dimensions_json || "{}"); } catch {}
   const marketCap = observedMarketCap(asset, latestObs);
   const dayChange = observations.length >= 2 && observations[observations.length - 2].level > 0
     ? ((latestObs.level / observations[observations.length - 2].level) - 1) * 100
@@ -593,7 +586,7 @@ export function listAnalyticsAssets(url: URL, userId: number | null) {
   const kinds = kind !== "all" && ["global", "nation", "town", "shop"].includes(kind) ? [kind] : ["global", "nation", "town", "shop"];
   const rows = db.query(
     `SELECT a.id, a.kind, a.ticker, a.slug, a.display_name, a.subtitle, a.status,
-            o.ts, o.level, o.coverage_json, o.n_components,
+            o.ts, o.level, a.latest_coverage_json, o.n_components,
             (SELECT level FROM market_observations WHERE asset_id = a.id ORDER BY ts DESC LIMIT 1 OFFSET 1) AS prev_level
      FROM market_assets a
      LEFT JOIN market_observations o ON o.id = (SELECT id FROM market_observations WHERE asset_id = a.id ORDER BY ts DESC LIMIT 1)
@@ -610,7 +603,7 @@ export function listAnalyticsAssets(url: URL, userId: number | null) {
     changePct: r.level != null && r.prev_level != null && Number(r.prev_level) > 0 ? round(((Number(r.level) / Number(r.prev_level)) - 1) * 100, 2) : 0,
     ts: r.ts ?? null,
     nComponents: r.n_components ?? 0,
-    coverage: (() => { try { return JSON.parse(r.coverage_json || "{}"); } catch { return {}; } })(),
+    coverage: (() => { try { return JSON.parse(r.latest_coverage_json || "{}"); } catch { return {}; } })(),
     watchlisted: watchSet.has(r.ticker)
   }));
   if (watchlistOnly) items = items.filter((it) => it.watchlisted);

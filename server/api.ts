@@ -92,7 +92,7 @@ function overviewHandler() {
   const topTowns = db.query("SELECT name, balance, residents, town_blocks, nation_name FROM towns WHERE snapshot_id = ? ORDER BY balance DESC LIMIT 6").all(snap.id);
   const globalAsset = getAssetByTicker("ETG");
   const globalObs = globalAsset
-    ? db.query("SELECT ts, level, coverage_json FROM market_observations WHERE asset_id = ? ORDER BY ts DESC LIMIT 2").all(globalAsset.id) as any[]
+    ? db.query("SELECT ts, level FROM market_observations WHERE asset_id = ? ORDER BY ts DESC LIMIT 2").all(globalAsset.id) as any[]
     : [];
   return {
     ready: true,
@@ -112,7 +112,7 @@ function overviewHandler() {
     topPlayers,
     topNations,
     topTowns,
-    globalIndex: globalAsset && globalObs[0] ? { ticker: globalAsset.ticker, name: globalAsset.display_name, level: globalObs[0].level, ts: globalObs[0].ts, coverage: JSON.parse(globalObs[0].coverage_json || "{}") } : null,
+    globalIndex: globalAsset && globalObs[0] ? { ticker: globalAsset.ticker, name: globalAsset.display_name, level: globalObs[0].level, ts: globalObs[0].ts, coverage: JSON.parse(globalAsset.latest_coverage_json || "{}") } : null,
     collector: getCollectorStatus()
   };
 }
@@ -186,7 +186,7 @@ function explorerHandler(url: URL) {
 function assetBars(asset: AssetRow, period: string | null) {
   const p = period || "all";
   if (p === "intraday" || p === "24h") {
-    const obs = db.query("SELECT ts, level, coverage_json, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
+    const obs = db.query("SELECT ts, level, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
     const bars = buildBars(asset, p === "intraday" ? "10m" : "1h", p, obs).bars;
     if (bars.length) return { bars, anchor: bars[bars.length - 1].bucket_start as string };
   }
@@ -198,7 +198,7 @@ function assetBars(asset: AssetRow, period: string | null) {
     const stored = buildBarsFromStored(asset, "1D", p);
     if (stored?.bars.length) return { bars: stored.bars, anchor: stored.bars[stored.bars.length - 1].bucket_start as string };
   }
-  const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(asset.id) as any[];
+  const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(asset.id) as any[];
   if (!all.length) return { bars: [], anchor: null as string | null };
   const anchor = all[all.length - 1].bucket_start as string;
   const per = parsePeriod(period);
@@ -220,7 +220,7 @@ function bolsaOverview(url: URL, user: User | null) {
   const ids = filtered.map((a) => a.id);
   const obsByAsset = new Map<number, any[]>();
   if (ids.length) {
-    const rows = db.query(`SELECT asset_id, ts, level, coverage_json, n_components FROM market_observations WHERE asset_id IN (${ids.map(() => "?").join(",")}) ORDER BY ts ASC`).all(...ids) as any[];
+    const rows = db.query(`SELECT asset_id, ts, level, n_components FROM market_observations WHERE asset_id IN (${ids.map(() => "?").join(",")}) ORDER BY ts ASC`).all(...ids) as any[];
     for (const o of rows) {
       if (!obsByAsset.has(o.asset_id)) obsByAsset.set(o.asset_id, []);
       obsByAsset.get(o.asset_id)!.push(o);
@@ -253,7 +253,7 @@ function bolsaOverview(url: URL, user: User | null) {
     const first = inRange[0] || latest;
     const prev = inRange.length > 1 ? inRange[0] : obs[obs.length - 2] || latest;
     const changePct = prev && prev.level > 0 ? ((latest.level / prev.level) - 1) * 100 : 0;
-    const coverage = JSON.parse(latest.coverage_json || "{}");
+    const coverage = JSON.parse(a.latest_coverage_json || "{}");
     const assetBars = barsByAsset.get(a.id) || [];
     const lastBar = assetBars.length ? assetBars[assetBars.length - 1] : null;
     const volumeCutoff = anchorMs - (p?.ms ?? 30 * 86400_000);
@@ -302,7 +302,7 @@ function bolsaOverview(url: URL, user: User | null) {
   let globalCard: any = null;
   if (global) {
     const gBars = assetBars(global, period);
-    const gObs = db.query("SELECT ts, level, coverage_json FROM market_observations WHERE asset_id = ? ORDER BY ts DESC LIMIT 2").all(global.id) as any[];
+    const gObs = db.query("SELECT ts, level FROM market_observations WHERE asset_id = ? ORDER BY ts DESC LIMIT 2").all(global.id) as any[];
     const latest = gObs[0];
     const prev = gObs[1];
     globalCard = latest ? {
@@ -313,7 +313,7 @@ function bolsaOverview(url: URL, user: User | null) {
       changePct: gBars.bars.length >= 2
         ? Math.round(((gBars.bars[gBars.bars.length - 1].close / gBars.bars[0].close) - 1) * 10000) / 100
         : prev && prev.level > 0 ? Math.round(((latest.level / prev.level) - 1) * 10000) / 100 : 0,
-      coverage: JSON.parse(latest.coverage_json || "{}"),
+      coverage: JSON.parse(global.latest_coverage_json || "{}"),
       bars: gBars.bars
     } : null;
   }
@@ -346,9 +346,9 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
   const asset = getAssetByTicker(ticker);
   if (!asset) return null;
   const period = fmtPeriod(url.searchParams.get("period"));
-  const obs = db.query("SELECT * FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
+  const obs = db.query("SELECT ts, level, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
   const barsInfo = assetBars(asset, period);
-  const latest = obs[obs.length - 1] || null;
+  const latest = obs[obs.length - 1] || (asset.latest_ts ? { ts: asset.latest_ts, level: asset.latest_level } : null);
   const prev = obs[obs.length - 2] || null;
   const focus = latest;
   let changePct = 0;
@@ -385,8 +385,8 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
     ts: focus?.ts ?? null,
     changePct: Math.round(changePct * 100) / 100,
     changeFrom,
-    coverage: focus ? JSON.parse(focus.coverage_json || "{}") : {},
-    dimensions: focus ? JSON.parse(focus.dimensions_json || "{}") : {},
+    coverage: JSON.parse(asset.latest_coverage_json || "{}"),
+    dimensions: JSON.parse(asset.latest_dimensions_json || "{}"),
     bars: barsInfo.bars,
     observations: obs.map((o) => ({ ts: o.ts, level: o.level })),
     shopItems,

@@ -15,6 +15,10 @@ export type AssetRow = {
   base_at: string | null;
   base_dimensions_json?: string | null;
   base_level: number;
+  latest_level?: number | null;
+  latest_ts?: string | null;
+  latest_dimensions_json?: string | null;
+  latest_coverage_json?: string | null;
   methodology_version: string;
   listed_at: string;
   delisted_at: string | null;
@@ -158,13 +162,7 @@ export function addObservation(
   const dims = numberDims(dimsInput);
   if (!Object.keys(dims).length) return null;
   const assetBase = db.query("SELECT base_dimensions_json FROM market_assets WHERE id = ?").get(assetId) as { base_dimensions_json?: string | null } | null;
-  let base: Dims | null = assetBase?.base_dimensions_json ? JSON.parse(assetBase.base_dimensions_json) as Dims : null;
-  if (!base) {
-    const first = db.query("SELECT dimensions_json FROM market_observations WHERE asset_id = ? ORDER BY ts ASC LIMIT 1").get(assetId) as
-      | { dimensions_json: string }
-      | null;
-    if (first) base = JSON.parse(first.dimensions_json) as Dims;
-  }
+  const base: Dims | null = assetBase?.base_dimensions_json ? JSON.parse(assetBase.base_dimensions_json) as Dims : null;
   let level: number | null;
   if (!base) {
     level = 100;
@@ -175,11 +173,14 @@ export function addObservation(
   }
   if (level == null || !Number.isFinite(level)) return null;
   db.query(
-    `INSERT INTO market_observations (asset_id, ts, level, dimensions_json, coverage_json, n_components, computed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(asset_id, ts) DO UPDATE SET level = excluded.level, dimensions_json = excluded.dimensions_json,
-       coverage_json = excluded.coverage_json, n_components = excluded.n_components, computed_at = excluded.computed_at`
-  ).run(assetId, ts, level, JSON.stringify(dims), JSON.stringify(coverage), nComponents, nowIso());
+    `INSERT INTO market_observations (asset_id, ts, level, n_components)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(asset_id, ts) DO UPDATE SET level = excluded.level, n_components = excluded.n_components`
+  ).run(assetId, ts, level, nComponents);
+  db.query(
+    `UPDATE market_assets SET latest_level = ?, latest_ts = ?, latest_dimensions_json = ?, latest_coverage_json = ?
+     WHERE id = ? AND (latest_ts IS NULL OR latest_ts <= ?)`
+  ).run(level, ts, JSON.stringify(dims), JSON.stringify(coverage), assetId, ts);
   return level;
 }
 
@@ -231,6 +232,7 @@ export function updateMacroForSnapshot(snapshotId: number): void {
     ).all() as any[];
     const baseMap = new Map<number, Dims>(baseRows.map((r) => [Number(r.asset_id), JSON.parse(r.base_dimensions_json)]));
     const obsRows: any[][] = [];
+    const latestUpdates: Array<{ id: number; latest_level: number; latest_ts: string; latest_dimensions_json: string; latest_coverage_json: string }> = [];
     const newBaseIds: number[] = [];
     const entityRows = db.query("SELECT * FROM market_assets WHERE kind IN ('nation','town')").all() as AssetRow[];
     const entityMap = new Map<string, AssetRow>(entityRows.map((a) => [`${a.kind}:${a.ref_uuid}`, a]));
@@ -261,7 +263,14 @@ export function updateMacroForSnapshot(snapshotId: number): void {
         level = computeLevel(base, dims);
       }
       if (level == null || !Number.isFinite(level)) return;
-      obsRows.push([asset.id, ts, level, JSON.stringify(dims), JSON.stringify(coverage), nComponents, now]);
+      obsRows.push([asset.id, ts, level, nComponents]);
+      latestUpdates.push({
+        id: asset.id,
+        latest_level: level,
+        latest_ts: ts,
+        latest_dimensions_json: JSON.stringify(dims),
+        latest_coverage_json: JSON.stringify(coverage)
+      });
     };
 
     // Global
@@ -332,11 +341,20 @@ export function updateMacroForSnapshot(snapshotId: number): void {
     if (obsRows.length) {
       insertMany(
         "market_observations",
-        ["asset_id", "ts", "level", "dimensions_json", "coverage_json", "n_components", "computed_at"],
+        ["asset_id", "ts", "level", "n_components"],
         obsRows,
-        " ON CONFLICT(asset_id, ts) DO UPDATE SET level = excluded.level, dimensions_json = excluded.dimensions_json, coverage_json = excluded.coverage_json, n_components = excluded.n_components, computed_at = excluded.computed_at",
-        150
+        " ON CONFLICT(asset_id, ts) DO UPDATE SET level = excluded.level, n_components = excluded.n_components",
+        200
       );
+    }
+    if (latestUpdates.length) {
+      db.query(
+        `UPDATE market_assets a
+         SET latest_level = x.latest_level, latest_ts = x.latest_ts,
+             latest_dimensions_json = x.latest_dimensions_json, latest_coverage_json = x.latest_coverage_json
+         FROM jsonb_to_recordset(?::jsonb) AS x(id bigint, latest_level double precision, latest_ts text, latest_dimensions_json text, latest_coverage_json text)
+         WHERE a.id = x.id AND (a.latest_ts IS NULL OR a.latest_ts <= x.latest_ts)`
+      ).run(JSON.stringify(latestUpdates));
     }
     if (newBaseIds.length) {
       for (const id of newBaseIds) {
@@ -374,20 +392,19 @@ function barBucketWindows(ts: string): Array<{ interval: "1h" | "1D" | "1W"; sta
 /** Atualiza incrementalmente as barras 1h/1D/1W do bucket atual a partir das observações. */
 export function upsertCurrentBars(ts: string): void {
   if (!Number.isFinite(Date.parse(ts))) return;
-  const sql = `INSERT INTO market_bars (asset_id, interval, bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json)
+  const sql = `INSERT INTO market_bars (asset_id, interval, bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components)
     SELECT o.asset_id, ?, ?,
       (array_agg(o.level ORDER BY o.ts ASC))[1], max(o.level), min(o.level),
       (array_agg(o.level ORDER BY o.ts DESC))[1],
       0, 0, 0, 0,
-      (array_agg(o.n_components ORDER BY o.ts DESC))[1],
-      NULL
+      (array_agg(o.n_components ORDER BY o.ts DESC))[1]
     FROM market_observations o
     JOIN market_assets a ON a.id = o.asset_id
     WHERE a.status = 'active' AND a.kind <> 'shop' AND o.ts >= ? AND o.ts < ?
     GROUP BY o.asset_id
     ON CONFLICT (asset_id, interval, bucket_start) DO UPDATE SET
       open = excluded.open, high = excluded.high, low = excluded.low, close = excluded.close,
-      n_components = excluded.n_components, no_new_data = 0, coverage_json = NULL`;
+      n_components = excluded.n_components, no_new_data = 0`;
   for (const b of barBucketWindows(ts)) {
     db.query(sql).run(b.interval, b.start, b.start, b.end);
   }
@@ -459,32 +476,31 @@ function volumeForAssetBucket(asset: AssetRow, startIso: string, endIso: string)
 export function rebuildBarsForAsset(assetId: number): void {
   const asset = db.query("SELECT * FROM market_assets WHERE id = ?").get(assetId) as AssetRow | null;
   if (!asset) return;
-  const obs = db.query("SELECT * FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(assetId) as any[];
+  const obs = db.query("SELECT ts, level, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(assetId) as any[];
   db.query("DELETE FROM market_bars WHERE asset_id = ?").run(assetId);
   if (!obs.length) return;
-  const buckets = new Map<string, { open: number; high: number; low: number; close: number; n: number; coverage: string }>();
+  const buckets = new Map<string, { open: number; high: number; low: number; close: number; n: number }>();
   for (const o of obs) {
     const b = bucketHour(o.ts);
     const cur = buckets.get(b);
     if (!cur) {
-      buckets.set(b, { open: o.level, high: o.level, low: o.level, close: o.level, n: o.n_components, coverage: o.coverage_json });
+      buckets.set(b, { open: o.level, high: o.level, low: o.level, close: o.level, n: o.n_components });
     } else {
       cur.high = Math.max(cur.high, o.level);
       cur.low = Math.min(cur.low, o.level);
       cur.close = o.level;
       cur.n = o.n_components;
-      cur.coverage = o.coverage_json;
     }
   }
   const rows: any[][] = [];
   for (const [bucket, b] of [...buckets.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const end = new Date(new Date(bucket).getTime() + 3600_000).toISOString();
     const vol = volumeForAssetBucket(asset, bucket, end);
-    rows.push([asset.id, "1h", bucket, b.open, b.high, b.low, b.close, vol.gold, vol.units, vol.trades, 0, b.n, b.coverage]);
+    rows.push([asset.id, "1h", bucket, b.open, b.high, b.low, b.close, vol.gold, vol.units, vol.trades, 0, b.n]);
   }
   insertMany(
     "market_bars",
-    ["asset_id", "interval", "bucket_start", "open", "high", "low", "close", "volume_gold", "volume_units", "trade_count", "no_new_data", "n_components", "coverage_json"],
+    ["asset_id", "interval", "bucket_start", "open", "high", "low", "close", "volume_gold", "volume_units", "trade_count", "no_new_data", "n_components"],
     rows,
     "",
     200
@@ -501,20 +517,19 @@ export function rebuildAllBars(): void {
     const expr = bucketExprs[interval];
     // Upsert sem DELETE: preserva barras históricas mesmo depois que as observações cruas forem podadas.
     db.query(
-      `INSERT INTO market_bars (asset_id, interval, bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json)
+      `INSERT INTO market_bars (asset_id, interval, bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components)
        SELECT o.asset_id, ?, ${expr},
          (array_agg(o.level ORDER BY o.ts ASC))[1], max(o.level), min(o.level),
          (array_agg(o.level ORDER BY o.ts DESC))[1],
          0, 0, 0, 0,
-         (array_agg(o.n_components ORDER BY o.ts DESC))[1],
-         NULL
+         (array_agg(o.n_components ORDER BY o.ts DESC))[1]
        FROM market_observations o
        JOIN market_assets a ON a.id = o.asset_id
        WHERE a.status = 'active' AND a.kind <> 'shop'
-       GROUP BY o.asset_id, ${expr.replace(/o\.ts/g, 'o.ts')}
+       GROUP BY o.asset_id, ${expr}
        ON CONFLICT (asset_id, interval, bucket_start) DO UPDATE SET
          open = excluded.open, high = excluded.high, low = excluded.low, close = excluded.close,
-         n_components = excluded.n_components, no_new_data = 0, coverage_json = NULL`
+         n_components = excluded.n_components, no_new_data = 0`
     ).run(interval);
   }
   const shopIds = db.query("SELECT id FROM market_assets WHERE status = 'active' AND kind = 'shop'").all() as Array<{ id: number }>;
