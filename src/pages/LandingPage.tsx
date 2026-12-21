@@ -97,7 +97,7 @@ const steps = [
   {
     number: "02",
     title: "Agregação por timeframe",
-    text: "Observações reais viram buckets 15m/1h/4h/1D/1W. Buckets sem dados não existem e barras de um ponto são sinalizadas."
+    text: "Observações reais viram buckets 10m/1h/4h/1D/1W. Buckets sem dados não existem e barras de um ponto são sinalizadas."
   },
   {
     number: "03",

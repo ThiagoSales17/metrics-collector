@@ -13,6 +13,7 @@ export type AssetRow = {
   subtitle: string | null;
   status: string;
   base_at: string | null;
+  base_dimensions_json?: string | null;
   base_level: number;
   methodology_version: string;
   listed_at: string;
@@ -156,15 +157,20 @@ export function addObservation(
 ): number | null {
   const dims = numberDims(dimsInput);
   if (!Object.keys(dims).length) return null;
-  const first = db.query("SELECT dimensions_json FROM market_observations WHERE asset_id = ? ORDER BY ts ASC LIMIT 1").get(assetId) as
-    | { dimensions_json: string }
-    | null;
+  const assetBase = db.query("SELECT base_dimensions_json FROM market_assets WHERE id = ?").get(assetId) as { base_dimensions_json?: string | null } | null;
+  let base: Dims | null = assetBase?.base_dimensions_json ? JSON.parse(assetBase.base_dimensions_json) as Dims : null;
+  if (!base) {
+    const first = db.query("SELECT dimensions_json FROM market_observations WHERE asset_id = ? ORDER BY ts ASC LIMIT 1").get(assetId) as
+      | { dimensions_json: string }
+      | null;
+    if (first) base = JSON.parse(first.dimensions_json) as Dims;
+  }
   let level: number | null;
-  if (!first) {
+  if (!base) {
     level = 100;
-    db.query("UPDATE market_assets SET base_at = ? WHERE id = ? AND base_at IS NULL").run(ts, assetId);
+    const firstDims = JSON.stringify(dims);
+    db.query("UPDATE market_assets SET base_at = COALESCE(base_at, ?), base_dimensions_json = COALESCE(base_dimensions_json, ?) WHERE id = ?").run(ts, firstDims, assetId);
   } else {
-    const base = JSON.parse(first.dimensions_json) as Dims;
     level = computeLevel(base, dims);
   }
   if (level == null || !Number.isFinite(level)) return null;
@@ -221,9 +227,9 @@ export function updateMacroForSnapshot(snapshotId: number): void {
 
   transaction(() => {
     const baseRows = db.query(
-      "SELECT DISTINCT ON (asset_id) asset_id, dimensions_json FROM market_observations ORDER BY asset_id ASC, ts ASC"
+      "SELECT id AS asset_id, base_dimensions_json FROM market_assets WHERE base_dimensions_json IS NOT NULL"
     ).all() as any[];
-    const baseMap = new Map<number, Dims>(baseRows.map((r) => [r.asset_id, JSON.parse(r.dimensions_json)]));
+    const baseMap = new Map<number, Dims>(baseRows.map((r) => [Number(r.asset_id), JSON.parse(r.base_dimensions_json)]));
     const obsRows: any[][] = [];
     const newBaseIds: number[] = [];
     const entityRows = db.query("SELECT * FROM market_assets WHERE kind IN ('nation','town')").all() as AssetRow[];
@@ -333,14 +339,58 @@ export function updateMacroForSnapshot(snapshotId: number): void {
       );
     }
     if (newBaseIds.length) {
-      const ph = newBaseIds.map(() => "?").join(",");
-      db.query(`UPDATE market_assets SET base_at = ? WHERE id IN (${ph}) AND base_at IS NULL`).run(ts, ...newBaseIds);
+      for (const id of newBaseIds) {
+        const dims = baseMap.get(id);
+        db.query("UPDATE market_assets SET base_at = COALESCE(base_at, ?), base_dimensions_json = COALESCE(base_dimensions_json, ?) WHERE id = ?")
+          .run(ts, JSON.stringify(dims ?? {}), id);
+      }
     }
+    upsertCurrentBars(ts);
 
     // Lojas opt-in (normalmente poucas ou nenhuma)
     const shops = db.query("SELECT id FROM shops WHERE index_opt_in = 1 AND status != 'removed'").all() as any[];
     for (const s of shops) refreshShopObservation(s.id, ts);
   });
+}
+
+function weekStartIso(tsMs: number): string {
+  const d = new Date(tsMs);
+  const offset = (d.getUTCDay() + 6) % 7;
+  const midnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return new Date(midnight - offset * 86_400_000).toISOString();
+}
+
+function barBucketWindows(ts: string): Array<{ interval: "1h" | "1D" | "1W"; start: string; end: string }> {
+  const hourStart = `${ts.slice(0, 13)}:00:00.000Z`;
+  const dayStart = `${ts.slice(0, 10)}T00:00:00.000Z`;
+  const weekStart = weekStartIso(Date.parse(ts));
+  return [
+    { interval: "1h", start: hourStart, end: new Date(Date.parse(hourStart) + 3_600_000).toISOString() },
+    { interval: "1D", start: dayStart, end: new Date(Date.parse(dayStart) + 86_400_000).toISOString() },
+    { interval: "1W", start: weekStart, end: new Date(Date.parse(weekStart) + 7 * 86_400_000).toISOString() }
+  ];
+}
+
+/** Atualiza incrementalmente as barras 1h/1D/1W do bucket atual a partir das observações. */
+export function upsertCurrentBars(ts: string): void {
+  if (!Number.isFinite(Date.parse(ts))) return;
+  const sql = `INSERT INTO market_bars (asset_id, interval, bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json)
+    SELECT o.asset_id, ?, ?,
+      (array_agg(o.level ORDER BY o.ts ASC))[1], max(o.level), min(o.level),
+      (array_agg(o.level ORDER BY o.ts DESC))[1],
+      0, 0, 0, 0,
+      (array_agg(o.n_components ORDER BY o.ts DESC))[1],
+      NULL
+    FROM market_observations o
+    JOIN market_assets a ON a.id = o.asset_id
+    WHERE a.status = 'active' AND a.kind <> 'shop' AND o.ts >= ? AND o.ts < ?
+    GROUP BY o.asset_id
+    ON CONFLICT (asset_id, interval, bucket_start) DO UPDATE SET
+      open = excluded.open, high = excluded.high, low = excluded.low, close = excluded.close,
+      n_components = excluded.n_components, no_new_data = 0, coverage_json = NULL`;
+  for (const b of barBucketWindows(ts)) {
+    db.query(sql).run(b.interval, b.start, b.start, b.end);
+  }
 }
 
 export function refreshShopObservation(shopId: number, ts = nowIso()): void {
@@ -442,54 +492,33 @@ export function rebuildBarsForAsset(assetId: number): void {
 }
 
 export function rebuildAllBars(): void {
-  const assets = db.query("SELECT id, kind FROM market_assets WHERE status = 'active'").all() as Array<{ id: number; kind: string }>;
-  const shopIds = assets.filter((a) => a.kind === "shop").map((a) => a.id);
-  const rows: any[][] = [];
-  const obs = db.query(
-    `SELECT o.asset_id, o.ts, o.level, o.n_components, o.coverage_json
-     FROM market_observations o JOIN market_assets a ON a.id = o.asset_id
-     WHERE a.status = 'active' AND a.kind <> 'shop' ORDER BY o.asset_id ASC, o.ts ASC`
-  ).all() as any[];
-  let currentId = -1;
-  let buckets = new Map<string, { open: number; high: number; low: number; close: number; n: number; coverage: string }>();
-  const flush = () => {
-    if (currentId < 0) return;
-    for (const [bucket, b] of [...buckets.entries()].sort(([a], [c]) => a.localeCompare(c))) {
-      rows.push([currentId, "1h", bucket, b.open, b.high, b.low, b.close, 0, 0, 0, 0, b.n, b.coverage]);
-    }
+  const bucketExprs: Record<"1h" | "1D" | "1W", string> = {
+    "1h": `to_char(date_trunc('hour', o.ts::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    "1D": `to_char(date_trunc('day', o.ts::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    "1W": `to_char(date_trunc('week', o.ts::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
   };
-  for (const o of obs) {
-    if (o.asset_id !== currentId) {
-      flush();
-      currentId = o.asset_id;
-      buckets = new Map();
-    }
-    const b = bucketHour(o.ts);
-    const cur = buckets.get(b);
-    if (!cur) {
-      buckets.set(b, { open: o.level, high: o.level, low: o.level, close: o.level, n: o.n_components, coverage: o.coverage_json });
-    } else {
-      cur.high = Math.max(cur.high, o.level);
-      cur.low = Math.min(cur.low, o.level);
-      cur.close = o.level;
-      cur.n = o.n_components;
-      cur.coverage = o.coverage_json;
-    }
+  for (const interval of ["1h", "1D", "1W"] as const) {
+    const expr = bucketExprs[interval];
+    // Upsert sem DELETE: preserva barras históricas mesmo depois que as observações cruas forem podadas.
+    db.query(
+      `INSERT INTO market_bars (asset_id, interval, bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json)
+       SELECT o.asset_id, ?, ${expr},
+         (array_agg(o.level ORDER BY o.ts ASC))[1], max(o.level), min(o.level),
+         (array_agg(o.level ORDER BY o.ts DESC))[1],
+         0, 0, 0, 0,
+         (array_agg(o.n_components ORDER BY o.ts DESC))[1],
+         NULL
+       FROM market_observations o
+       JOIN market_assets a ON a.id = o.asset_id
+       WHERE a.status = 'active' AND a.kind <> 'shop'
+       GROUP BY o.asset_id, ${expr.replace(/o\.ts/g, 'o.ts')}
+       ON CONFLICT (asset_id, interval, bucket_start) DO UPDATE SET
+         open = excluded.open, high = excluded.high, low = excluded.low, close = excluded.close,
+         n_components = excluded.n_components, no_new_data = 0, coverage_json = NULL`
+    ).run(interval);
   }
-  flush();
-  transaction(() => {
-    db.query("DELETE FROM market_bars WHERE asset_id IN (SELECT id FROM market_assets WHERE status = 'active' AND kind <> 'shop')").run();
-    if (rows.length) {
-      insertMany(
-        "market_bars",
-        ["asset_id", "interval", "bucket_start", "open", "high", "low", "close", "volume_gold", "volume_units", "trade_count", "no_new_data", "n_components", "coverage_json"],
-        rows,
-        "",
-        250
-      );
-    }
-  });
-  for (const id of shopIds) rebuildBarsForAsset(id);
+  const shopIds = db.query("SELECT id FROM market_assets WHERE status = 'active' AND kind = 'shop'").all() as Array<{ id: number }>;
+  for (const s of shopIds) rebuildBarsForAsset(s.id);
 }
 
 /**
@@ -505,7 +534,7 @@ export function importGlobalHistory(): void {
   transaction(() => {
     db.query("DELETE FROM market_observations WHERE asset_id = ?").run(global.id);
     db.query("DELETE FROM market_bars WHERE asset_id = ?").run(global.id);
-    db.query("UPDATE market_assets SET base_at = NULL WHERE id = ?").run(global.id);
+    db.query("UPDATE market_assets SET base_at = NULL, base_dimensions_json = NULL WHERE id = ?").run(global.id);
     const points = raw
       .map((h) => ({ ts: new Date(h.fetchedAt || h.ts).toISOString(), h }))
       .filter((p) => Number.isFinite(new Date(p.ts).getTime()))

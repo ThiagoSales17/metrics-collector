@@ -2,11 +2,11 @@ import { db, nowIso } from "./db";
 import { computeAssetIndicators, type BarLike } from "./indicators";
 import { getAssetByTicker, type AssetRow } from "./bolsa";
 
-export const TIMEFRAMES = ["15m", "1h", "4h", "1D", "1W"] as const;
+export const TIMEFRAMES = ["10m", "1h", "4h", "1D", "1W"] as const;
 export type Timeframe = (typeof TIMEFRAMES)[number];
 
 const TF_MS: Record<Timeframe, number> = {
-  "15m": 15 * 60_000,
+  "10m": 10 * 60_000,
   "1h": 60 * 60_000,
   "4h": 4 * 60 * 60_000,
   "1D": 24 * 60 * 60_000,
@@ -86,7 +86,7 @@ function eventBuckets(asset: AssetRow, startIso: string, endIso: string, timefra
   return buckets;
 }
 
-function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, observations: any[]) {
+export function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, observations: any[]) {
   let filtered = observations;
   if (range === "intraday") {
     // Sessão intradiária = dia UTC mais recente com observações reais.
@@ -190,6 +190,81 @@ function buildBars(asset: AssetRow, timeframe: Timeframe, range: string, observa
       averageGapMinutes,
       medianGapMinutes,
       gapCount
+    }
+  };
+}
+
+/** Constrói candles a partir das barras agregadas persistidas (para períodos maiores que a retenção crua). */
+export function buildBarsFromStored(asset: AssetRow, timeframe: Timeframe, range: string): { bars: BarLike[]; timeframe: Timeframe; source: string; metadata: any } | null {
+  let interval: "1h" | "1D" | "1W";
+  let effective: Timeframe = timeframe;
+  if (range === "7d") {
+    if (timeframe === "1h" || timeframe === "4h") interval = "1h";
+    else if (timeframe === "1D") interval = "1D";
+    else if (timeframe === "1W") interval = "1W";
+    else return null;
+  } else if (range === "30d" || range === "90d" || range === "all") {
+    if (timeframe === "1W") { interval = "1W"; effective = "1W"; }
+    else { interval = "1D"; effective = "1D"; }
+  } else {
+    return null;
+  }
+  const rows = db.query(
+    "SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components FROM market_bars WHERE asset_id = ? AND interval = ? ORDER BY bucket_start ASC"
+  ).all(asset.id, interval) as any[];
+  if (!rows.length) return null;
+  const anchorMs = Date.parse(rows[rows.length - 1].bucket_start);
+  const cutoff = PERIOD_MS[range] && Number.isFinite(anchorMs) ? anchorMs - PERIOD_MS[range] : null;
+  const filtered = cutoff == null ? rows : rows.filter((r) => Date.parse(r.bucket_start) >= cutoff);
+  if (!filtered.length) return null;
+
+  const step = TF_MS[effective];
+  const aggregate = interval === "1h" && effective === "4h";
+  const buckets = new Map<number, any>();
+  for (const r of filtered) {
+    const ts = Date.parse(r.bucket_start);
+    if (!Number.isFinite(ts)) continue;
+    const key = aggregate ? Math.floor(ts / step) * step : ts;
+    const cur = buckets.get(key);
+    if (!cur) {
+      buckets.set(key, {
+        bucket_start: new Date(key).toISOString(),
+        open: Number(r.open), high: Number(r.high), low: Number(r.low), close: Number(r.close),
+        volume_gold: Number(r.volume_gold) || 0, volume_units: Number(r.volume_units) || 0,
+        trade_count: Number(r.trade_count) || 0, no_new_data: 0,
+        n_components: Number(r.n_components) || 0, coverage_json: null, observation_count: 1
+      });
+    } else {
+      cur.high = Math.max(cur.high, Number(r.high));
+      cur.low = Math.min(cur.low, Number(r.low));
+      cur.close = Number(r.close);
+      cur.volume_gold += Number(r.volume_gold) || 0;
+      cur.volume_units += Number(r.volume_units) || 0;
+      cur.trade_count += Number(r.trade_count) || 0;
+      cur.n_components = Number(r.n_components) || cur.n_components;
+      cur.observation_count += 1;
+    }
+  }
+  const bars = [...buckets.entries()].sort(([a], [b]) => a - b).map(([, b]) => ({
+    ...b,
+    open: round(b.open, 4), high: round(b.high, 4), low: round(b.low, 4), close: round(b.close, 4),
+    volume_gold: round(b.volume_gold, 2), volume_units: round(b.volume_units, 2)
+  })) as BarLike[];
+  return {
+    bars,
+    timeframe: effective,
+    source: `market_bars (${interval})`,
+    metadata: {
+      observationsInRange: bars.length,
+      observationsTotal: bars.length,
+      bars: bars.length,
+      firstObservation: filtered[0]?.bucket_start ?? null,
+      lastObservation: filtered[filtered.length - 1]?.bucket_start ?? null,
+      firstBar: bars[0]?.bucket_start ?? null,
+      lastBar: bars[bars.length - 1]?.bucket_start ?? null,
+      averageGapMinutes: null,
+      medianGapMinutes: null,
+      gapCount: 0
     }
   };
 }
@@ -414,13 +489,33 @@ function priceAnalysis() {
 
 export function getAssetAnalytics(tickerInput: string, timeframeInput: string | null, rangeInput: string | null, userId: number | null = null) {
   const ticker = tickerInput.toUpperCase();
-  const timeframe = normalizeTimeframe(timeframeInput);
+  const requestedTimeframe = normalizeTimeframe(timeframeInput);
   const range = normalizeRange(rangeInput);
   const asset = getAssetByTicker(ticker);
   if (!asset) return null;
 
   const observations = db.query("SELECT * FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
-  const built = buildBars(asset, timeframe, range, observations);
+  let built: any;
+  let timeframe: Timeframe = requestedTimeframe;
+  let sourceLabel = "API oficial EarthMC v4 · market_observations";
+  let periodicityLabel = `barras agregadas em ${timeframe}; observações reais sem interpolação`;
+  let storedUsed = false;
+  // Intraday/24h (e 10m, que só existe no detalhe cru) usam observações;
+  // 7d/30d/90d/all usam barras agregadas persistidas.
+  if (range === "intraday" || range === "24h" || timeframe === "10m") {
+    built = buildBars(asset, timeframe, range, observations);
+  } else {
+    const stored = buildBarsFromStored(asset, timeframe, range);
+    if (stored) {
+      built = { bars: stored.bars, metadata: stored.metadata };
+      timeframe = stored.timeframe;
+      sourceLabel = `API oficial EarthMC v4 · ${stored.source} (agregado)`;
+      periodicityLabel = `barras agregadas em ${timeframe} a partir de market_bars; sem interpolação`;
+      storedUsed = true;
+    } else {
+      built = buildBars(asset, timeframe, range, observations);
+    }
+  }
   const indicators = computeAssetIndicators(built.bars);
   const latestObs = observations[observations.length - 1] || null;
   const latestSnap = db.query("SELECT * FROM snapshots ORDER BY collected_at DESC LIMIT 1").get() as any;
@@ -432,7 +527,7 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
   const dayChange = observations.length >= 2 && observations[observations.length - 2].level > 0
     ? ((latestObs.level / observations[observations.length - 2].level) - 1) * 100
     : 0;
-  const hasRealVolume = built.bars.some((b) => Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
+  const hasRealVolume = built.bars.some((b: any) => Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
 
   return {
     generatedAt: nowIso(),
@@ -449,6 +544,7 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
       isWatchlisted: watchlisted
     },
     timeframe,
+    requestedTimeframe,
     range,
     level: latestObs?.level ?? null,
     changePct: round(dayChange, 2),
@@ -459,22 +555,23 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
     indicators,
     marketCap,
     metadata: {
-      source: "API oficial EarthMC v4 · market_observations",
-      periodicity: `barras agregadas em ${timeframe}; observações reais sem interpolação`,
+      source: sourceLabel,
+      periodicity: periodicityLabel,
       observationCount: observations.length,
-      observationsInRange: built.metadata.observationsInRange,
-      firstObservation: observations[0]?.ts ?? null,
+      observationsInRange: storedUsed ? built.metadata.observationsInRange : built.metadata.observationsInRange,
+      firstObservation: built.metadata.firstObservation,
       lastObservation: latestObs?.ts ?? null,
       firstBar: built.metadata.firstBar,
       lastBar: built.metadata.lastBar,
       averageGapMinutes: built.metadata.averageGapMinutes,
       medianGapMinutes: built.metadata.medianGapMinutes,
-      gapCount: built.metadata.gapCount,
+      gapCount: built.metadata.gapCount ?? 0,
       hasRealVolume,
       availableTimeframes,
       snapshotDate: latestSnap?.collected_at ?? null,
       warnings: [
         built.metadata.gapCount > 0 ? `${built.metadata.gapCount} lacuna(s) temporal(is) entre observações: os candles mostram apenas buckets com dados reais.` : null,
+        storedUsed ? "Período histórico servido a partir de barras agregadas persistidas; o detalhe cru cobre as últimas 24h." : null,
         !hasRealVolume ? "Volume oculto: não há vendas reais de lojas verificadas opt-in neste período." : null,
         asset.kind !== "shop" ? "Índice sintético em pontos (base 100); não é ação nem cotação em gold." : null
       ].filter(Boolean)
@@ -616,13 +713,14 @@ export function economyAnalytics() {
   if (global) {
     const obs = db.query("SELECT * FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(global.id) as any[];
     globalObsCount = obs.length;
-    const built = buildBars(global, "1D", "all", obs);
-    const ind = computeAssetIndicators(built.bars);
+    const storedDaily = buildBarsFromStored(global, "1D", "all");
+    const builtToday = storedDaily ?? buildBars(global, "1D", "all", obs);
+    const ind = computeAssetIndicators(builtToday.bars);
     globalVolatility = {
       ...ind.volatility,
       timeframe: "1D",
       range: "all",
-      barsUsed: built.bars.length,
+      barsUsed: builtToday.bars.length,
       method: "desvio-padrão amostral dos retornos logarítmicos por barra; não anualizado"
     };
   }
@@ -702,7 +800,7 @@ export function publicMarketPreview() {
   const global = db.query("SELECT * FROM market_assets WHERE kind = 'global' LIMIT 1").get() as AssetRow | null;
   if (!global) return { ready: false };
   const obs = db.query("SELECT * FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(global.id) as any[];
-  let timeframe: Timeframe = "1h";
+  let timeframe: Timeframe = "10m";
   let range = "intraday";
   let built = buildBars(global, timeframe, range, obs);
   if (!built.bars.length) {

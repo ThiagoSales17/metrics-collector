@@ -72,7 +72,7 @@ export function MetodologiaPage() {
 
           <section id="indicadores">
             <h2>3.1 Indicadores técnicos e econômicos</h2>
-            <p>Indicadores só aparecem quando a série selecionada atende ao histórico mínimo. Quando não há dados suficientes, o terminal mostra o motivo e a quantidade de barras em vez de inventar valores. As barras são agregadas por timeframe (15m, 1h, 4h, 1D, 1W) a partir de observações reais; buckets sem observação não existem e buckets com uma única observação são barras planas sinalizadas.</p>
+            <p>Indicadores só aparecem quando a série selecionada atende ao histórico mínimo. Quando não há dados suficientes, o terminal mostra o motivo e a quantidade de barras em vez de inventar valores. As barras são agregadas por timeframe (10m, 1h, 4h, 1D, 1W) a partir de observações reais; buckets sem observação não existem e buckets com uma única observação são barras planas sinalizadas.</p>
             <h3>Indicadores técnicos</h3>
             <ul>
               <li><strong>SMA(n):</strong> média aritmética dos últimos n fechamentos. Válida a partir de n barras.</li>

@@ -1,7 +1,8 @@
 import { db, getState, setState, nowIso } from "./db";
 import { apiRequest, serverApiKey } from "./earthmc";
 import { importSnapshot } from "./importSnapshots";
-import { rebuildAllBars, updateMacroForSnapshot } from "./bolsa";
+import { updateMacroForSnapshot } from "./bolsa";
+import { runRetention } from "./retention";
 
 export type CollectorStatus = {
   running: boolean;
@@ -208,7 +209,7 @@ export async function runCollection(reason = "agendada"): Promise<CollectorStatu
     const result = importSnapshot(raw, "live");
     if (result.inserted) {
       updateMacroForSnapshot(result.id);
-      rebuildAllBars();
+      runRetention();
     }
     status = {
       ...status,

@@ -10,7 +10,7 @@ import { LIVE_REFRESH_MINUTES, useAutoRefresh } from "../useAutoRefresh";
 import { ErrorBox, Loading } from "../components/ui";
 import { GoldIcon } from "../components/GoldIcon";
 
-const TIMEFRAMES = ["15m", "1h", "4h", "1D", "1W"] as const;
+const TIMEFRAMES = ["10m", "1h", "4h", "1D", "1W"] as const;
 const RANGES = [
   { key: "intraday", label: "Intradiário" },
   { key: "24h", label: "24h" },
@@ -36,8 +36,25 @@ const DIM_LABELS: Record<string, string> = {
   trades_30d: "Transações 30d"
 };
 
-function initialTimeframe(symbol: string) { return symbol.toUpperCase() === "ETG" ? "1h" : "1W"; }
+function initialTimeframe(symbol: string) { return symbol.toUpperCase() === "ETG" ? "10m" : "1W"; }
 function initialRange(symbol: string) { return symbol.toUpperCase() === "ETG" ? "intraday" : "all"; }
+
+/** Mantém combinações compatíveis com a retenção: 10m só no detalhe cru (24h), 1h/4h até 7d, 1D/1W para todo o histórico. */
+function selectTimeframeCompatible(tf: string, range: string): { timeframe: string; range: string } {
+  let nextRange = range;
+  if (tf === "10m" && range !== "intraday" && range !== "24h") nextRange = "intraday";
+  else if ((tf === "1h" || tf === "4h") && (range === "30d" || range === "90d" || range === "all")) nextRange = "7d";
+  return { timeframe: tf, range: nextRange };
+}
+function selectRangeCompatible(nextRange: string, timeframe: string): { timeframe: string; range: string } {
+  let nextTf = timeframe;
+  if (nextRange === "30d" || nextRange === "90d" || nextRange === "all") {
+    if (timeframe === "10m" || timeframe === "1h" || timeframe === "4h") nextTf = "1D";
+  } else if (nextRange === "7d" && timeframe === "10m") {
+    nextTf = "1h";
+  }
+  return { timeframe: nextTf, range: nextRange };
+}
 
 function getIndicator(indicators: any, id: string) {
   if (!indicators) return null;
@@ -219,14 +236,22 @@ export function TerminalPage() {
             return (
               <button key={tf} type="button" className={timeframe === tf ? "active" : ""} disabled={unavailable}
                 title={info ? `${info.bars} barra(s) reais · ${info.singleObservationBars} com uma observação` : "Carregando disponibilidade"}
-                onClick={() => setTimeframe(tf)}>
+                onClick={() => {
+                  const next = selectTimeframeCompatible(tf, range);
+                  setTimeframe(next.timeframe);
+                  setRange(next.range);
+                }}>
                 {tf}
               </button>
             );
           })}
         </div>
 
-        <select className="tv-select" value={range} onChange={(e) => setRange(e.target.value)} aria-label="Período do gráfico">
+        <select className="tv-select" value={range} onChange={(e) => {
+          const next = selectRangeCompatible(e.target.value, timeframe);
+          setTimeframe(next.timeframe);
+          setRange(next.range);
+        }} aria-label="Período do gráfico">
           {RANGES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
         </select>
 

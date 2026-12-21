@@ -1,9 +1,9 @@
 import { db, nowIso, getState, setState } from "./db";
 import { getUser, publicUser, type User } from "./auth";
 import { getCollectorStatus, runCollection } from "./collector";
-import { getAssetAnalytics, heatmapData, listAnalyticsAssets, economyAnalytics, macroAnalytics, publicMarketPreview } from "./analytics";
+import { buildBars, buildBarsFromStored, getAssetAnalytics, heatmapData, listAnalyticsAssets, economyAnalytics, macroAnalytics, publicMarketPreview } from "./analytics";
 import { connectPlayer, EarthMcError, syncConnectionShops } from "./earthmc";
-import { ensureShopAsset, getAssetByTicker, rebuildBarsForAsset, refreshShopObservation } from "./bolsa";
+import { ensureShopAsset, getAssetByTicker, rebuildBarsForAsset, refreshShopObservation, type AssetRow } from "./bolsa";
 import {
   createManualShop,
   deleteReview,
@@ -183,43 +183,27 @@ function explorerHandler(url: URL) {
 
 // ---------- Bolsa ----------
 
-function assetBars(assetId: number, period: string | null) {
-  const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(assetId) as any[];
+function assetBars(asset: AssetRow, period: string | null) {
+  const p = period || "all";
+  if (p === "intraday" || p === "24h") {
+    const obs = db.query("SELECT ts, level, coverage_json, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
+    const bars = buildBars(asset, p === "intraday" ? "10m" : "1h", p, obs).bars;
+    if (bars.length) return { bars, anchor: bars[bars.length - 1].bucket_start as string };
+  }
+  if (p === "7d") {
+    const stored = buildBarsFromStored(asset, "1h", "7d");
+    if (stored?.bars.length) return { bars: stored.bars, anchor: stored.bars[stored.bars.length - 1].bucket_start as string };
+  }
+  if (p === "30d" || p === "90d" || p === "all") {
+    const stored = buildBarsFromStored(asset, "1D", p);
+    if (stored?.bars.length) return { bars: stored.bars, anchor: stored.bars[stored.bars.length - 1].bucket_start as string };
+  }
+  const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, coverage_json FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(asset.id) as any[];
   if (!all.length) return { bars: [], anchor: null as string | null };
-  if (period === "intraday") {
-    // Sessão atual: dia UTC do último candle disponível.
-    const lastMs = Date.parse(all[all.length - 1].bucket_start);
-    if (Number.isFinite(lastMs)) {
-      const day = new Date(lastMs);
-      const start = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
-      const end = start + 86_400_000;
-      const currentDay = all.filter((b) => {
-        const t = Date.parse(b.bucket_start);
-        return Number.isFinite(t) && t >= start && t < end;
-      });
-      if (currentDay.length) return { bars: currentDay, anchor: currentDay[currentDay.length - 1].bucket_start as string };
-    }
-    const intraday = all.filter((b) => String(b.coverage_json || "").includes("history_intraday"));
-    if (intraday.length) return { bars: intraday, anchor: intraday[intraday.length - 1].bucket_start as string };
-  }
   const anchor = all[all.length - 1].bucket_start as string;
-  const p = parsePeriod(period);
-  const start = p ? new Date(new Date(anchor).getTime() - p.ms).toISOString() : null;
+  const per = parsePeriod(period);
+  const start = per ? new Date(new Date(anchor).getTime() - per.ms).toISOString() : null;
   let bars = start ? all.filter((b) => b.bucket_start >= start) : all;
-  if (bars.length > 360) {
-    // agrega por dia para não mandar séries gigantes ao browser
-    const byDay = new Map<string, any>();
-    for (const b of bars) {
-      const day = b.bucket_start.slice(0, 10);
-      const cur = byDay.get(day);
-      if (!cur) byDay.set(day, { ...b, bucket_start: `${day}T00:00:00.000Z` });
-      else {
-        cur.close = b.close; cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low);
-        cur.volume_gold += b.volume_gold || 0; cur.volume_units += b.volume_units || 0; cur.trade_count += b.trade_count || 0;
-      }
-    }
-    bars = [...byDay.values()];
-  }
   return { bars, anchor };
 }
 
@@ -246,7 +230,7 @@ function bolsaOverview(url: URL, user: User | null) {
   const barsByAsset = new Map<number, any[]>();
   if (ids.length) {
     const barRows = db.query(
-      `SELECT asset_id, bucket_start, volume_gold, no_new_data, trade_count FROM market_bars WHERE asset_id IN (${ids.map(() => "?").join(",")}) ORDER BY asset_id ASC, bucket_start ASC`
+      `SELECT asset_id, bucket_start, volume_gold, no_new_data, trade_count FROM market_bars WHERE interval = '1h' AND asset_id IN (${ids.map(() => "?").join(",")}) ORDER BY asset_id ASC, bucket_start ASC`
     ).all(...ids) as any[];
     for (const b of barRows) {
       if (!barsByAsset.has(b.asset_id)) barsByAsset.set(b.asset_id, []);
@@ -317,7 +301,7 @@ function bolsaOverview(url: URL, user: User | null) {
   const global = getAssetByTicker("ETG");
   let globalCard: any = null;
   if (global) {
-    const gBars = assetBars(global.id, period);
+    const gBars = assetBars(global, period);
     const gObs = db.query("SELECT ts, level, coverage_json FROM market_observations WHERE asset_id = ? ORDER BY ts DESC LIMIT 2").all(global.id) as any[];
     const latest = gObs[0];
     const prev = gObs[1];
@@ -363,7 +347,7 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
   if (!asset) return null;
   const period = fmtPeriod(url.searchParams.get("period"));
   const obs = db.query("SELECT * FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
-  const barsInfo = assetBars(asset.id, period);
+  const barsInfo = assetBars(asset, period);
   const latest = obs[obs.length - 1] || null;
   const prev = obs[obs.length - 2] || null;
   const focus = latest;
@@ -630,7 +614,7 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
     if (method === "GET" && bolsaBarsMatch) {
       const asset = getAssetByTicker(decodeURIComponent(bolsaBarsMatch[1]));
       if (!asset) return err("Ativo não encontrado.", 404);
-      return json(assetBars(asset.id, url.searchParams.get("period")));
+      return json(assetBars(asset, url.searchParams.get("period")));
     }
 
     // Shops public

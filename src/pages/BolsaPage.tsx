@@ -159,7 +159,7 @@ export function BolsaPage() {
           </div>
           <CandlestickChart bars={g?.bars || []} height={370} emptyLabel="Índice Global sem observações." />
           <div className="dash-chart-foot">
-            <span>{chartPeriod === "intraday" ? "Sessão intradiária real · coletas a cada ~5 min" : `Base 100 em ${fmtDate(g?.bars?.[0]?.bucket_start)}`} · {g?.bars?.length || 0} barras reais</span>
+            <span>{chartPeriod === "intraday" ? "Barras de 10 min · coleta a cada ~5 min" : `Base 100 em ${fmtDate(g?.bars?.[0]?.bucket_start)}`} · {g?.bars?.length || 0} barras reais</span>
             <Link to="/dashboard/bolsa/ETG" className="text-link light">Abrir ativo ETG <ArrowUpRight size={14} /></Link>
           </div>
         </section>
