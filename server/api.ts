@@ -125,13 +125,13 @@ function rankingsHandler(url: URL) {
   const topTowns = db.query("SELECT name, balance, residents, town_blocks, nation_name, mayor_name, is_public FROM towns WHERE snapshot_id = ? ORDER BY balance DESC LIMIT ?").all(snap.id, limit);
   const topNations = db.query("SELECT name, balance, residents, towns, town_blocks, capital, king FROM nations WHERE snapshot_id = ? ORDER BY balance DESC LIMIT ?").all(snap.id, limit);
   const nationsPerCapita = db.query(
-    "SELECT name, balance, residents, towns, town_blocks, ROUND(balance * 1.0 / residents, 2) AS value FROM nations WHERE snapshot_id = ? AND residents > 0 ORDER BY value DESC LIMIT ?"
+    "SELECT name, balance, residents, towns, town_blocks, ROUND((balance * 1.0 / residents)::numeric, 2) AS value FROM nations WHERE snapshot_id = ? AND residents > 0 ORDER BY value DESC LIMIT ?"
   ).all(snap.id, limit);
   const nationsPerBlock = db.query(
-    "SELECT name, balance, residents, town_blocks, ROUND(balance * 1.0 / town_blocks, 2) AS value FROM nations WHERE snapshot_id = ? AND town_blocks > 0 ORDER BY value DESC LIMIT ?"
+    "SELECT name, balance, residents, town_blocks, ROUND((balance * 1.0 / town_blocks)::numeric, 2) AS value FROM nations WHERE snapshot_id = ? AND town_blocks > 0 ORDER BY value DESC LIMIT ?"
   ).all(snap.id, limit);
   const townsPerBlock = db.query(
-    "SELECT name, balance, residents, town_blocks, nation_name, ROUND(balance * 1.0 / town_blocks, 2) AS value FROM towns WHERE snapshot_id = ? AND town_blocks > 0 ORDER BY value DESC LIMIT ?"
+    "SELECT name, balance, residents, town_blocks, nation_name, ROUND((balance * 1.0 / town_blocks)::numeric, 2) AS value FROM towns WHERE snapshot_id = ? AND town_blocks > 0 ORDER BY value DESC LIMIT ?"
   ).all(snap.id, limit);
   return { ready: true, snapshot: snap.collected_at, topPlayers, topTowns, topNations, nationsPerCapita, nationsPerBlock, townsPerBlock };
 }
@@ -165,7 +165,7 @@ function explorerHandler(url: URL) {
     const total = (db.query(`SELECT COUNT(*) AS n FROM nations WHERE snapshot_id = ? ${where}`).get(...args) as any).n;
     const items = db.query(
       `SELECT name, uuid, balance, residents, towns, town_blocks, capital, king,
-         CASE WHEN residents > 0 THEN ROUND(balance * 1.0 / residents, 2) ELSE 0 END AS per_capita
+         CASE WHEN residents > 0 THEN ROUND((balance * 1.0 / residents)::numeric, 2) ELSE 0 END AS per_capita
        FROM nations WHERE snapshot_id = ? ${where} ORDER BY ${sort} ${sort === "name" ? "ASC" : "DESC"} LIMIT ? OFFSET ?`
     ).all(...args, perPage, offset);
     return { ready: true, type, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)), items };
