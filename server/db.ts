@@ -63,16 +63,24 @@ function openConnection() {
   const c = sym.PQconnectdb(connStr);
   if (!c || sym.PQstatus(c) !== 0) {
     const err = c ? cstr(sym.PQerrorMessage(c)) : "falha ao alocar conexão";
+    try { if (c) sym.PQfinish(c); } catch {}
     throw new Error(`Não foi possível conectar ao Supabase Postgres: ${err}`);
   }
   return c;
 }
-let conn: any = openConnection();
+let conn: any = null;
 function ensureConnection() {
   if (!conn || sym.PQstatus(conn) !== 0) {
-    try { sym.PQfinish(conn); } catch {}
+    try { if (conn) sym.PQfinish(conn); } catch {}
+    conn = null;
     conn = openConnection();
   }
+}
+
+/** Fecha a conexão FFI (usado no runtime serverless ao fim de cada requisição). */
+export function closeDb(): void {
+  try { if (conn) sym.PQfinish(conn); } catch {}
+  conn = null;
 }
 
 const PGRES_TUPLES_OK = 2;

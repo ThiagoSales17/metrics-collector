@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
-import { db, initDb, nowIso, ROOT } from "./server/db";
+import { closeDb, db, initDb, nowIso, ROOT } from "./server/db";
 import { handleApi, json } from "./server/api";
 
 const isVercel = Boolean(process.env.VERCEL);
@@ -63,6 +63,7 @@ function staticFile(pathname: string): Response | null {
 }
 
 const port = Number(process.env.PORT || 8787);
+let activeApiRequests = 0;
 
 Bun.serve({
   port,
@@ -71,14 +72,21 @@ Bun.serve({
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
-      const res = await handleApi(req, url);
-      if (res) {
-        res.headers.set("X-Content-Type-Options", "nosniff");
-        res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-        res.headers.set("X-Frame-Options", "DENY");
-        return res;
+      activeApiRequests++;
+      try {
+        const res = await handleApi(req, url);
+        if (res) {
+          res.headers.set("X-Content-Type-Options", "nosniff");
+          res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+          res.headers.set("X-Frame-Options", "DENY");
+          return res;
+        }
+        return json({ error: "Rota não encontrada." }, { status: 404 });
+      } finally {
+        activeApiRequests--;
+        // Em serverless (Vercel) cada instância ociosa não pode segurar conexão no pooler.
+        if (isVercel && activeApiRequests === 0) closeDb();
       }
-      return json({ error: "Rota não encontrada." }, { status: 404 });
     }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     const file = staticFile(url.pathname);
