@@ -15,7 +15,7 @@ type Overview = any;
 export function DashboardPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [bolsa, setBolsa] = useState<any>(null);
-  const [intraday, setIntraday] = useState<any>(null);
+  const [recent, setRecent] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const heroRef = useRef<HTMLElement>(null);
@@ -27,9 +27,9 @@ export function DashboardPage() {
       const [ov, bs, etg] = await Promise.all([
         api<Overview>("/api/overview"),
         api<any>("/api/bolsa/overview?scope=all&period=all"),
-        api<any>("/api/bolsa/assets/ETG?period=intraday").catch(() => null)
+        api<any>("/api/bolsa/assets/ETG?period=24h").catch(() => null)
       ]);
-      setData(ov); setBolsa(bs); setIntraday(etg);
+      setData(ov); setBolsa(bs); setRecent(etg);
     } catch (e) { if (!quiet) setError(e instanceof Error ? e.message : "Erro ao carregar"); }
     finally { if (!quiet) setLoading(false); }
   }, []);
@@ -54,10 +54,10 @@ export function DashboardPage() {
   const collector = data.collector;
   const series = data.series || [];
   const global = bolsa?.global;
-  const showChart = intraday || global;
-  const showBars = intraday?.bars?.length ? intraday.bars : global?.bars || [];
-  const showLevel = intraday?.level ?? global?.level;
-  const showChange = intraday?.changePct ?? global?.changePct ?? 0;
+  const showChart = recent || global;
+  const showBars = recent?.bars?.length ? recent.bars : global?.bars || [];
+  const showLevel = recent?.level ?? global?.level;
+  const showChange = recent?.changePct ?? global?.changePct ?? 0;
   const wealthSeries = series.map((x: any) => ({ ts: x.ts, value: x.totalGold }));
   const giniSeries = series.map((x: any) => ({ ts: x.ts, value: x.gini * 100 }));
   const change = series.length >= 2 ? ((series[series.length - 1].totalGold / series[series.length - 2].totalGold) - 1) * 100 : null;
@@ -100,7 +100,7 @@ export function DashboardPage() {
             <div className="hero-market">
               <div className="hero-market-head">
                 <div>
-                  <span className="ticker">ETG · {intraday?.bars?.length ? "PREGÃO INTRADIÁRIO REAL" : "BOLSA"}</span>
+                  <span className="ticker">ETG · {recent?.bars?.length ? "ÚLTIMAS 24H" : "BOLSA"}</span>
                   <strong>{showChart.asset?.display_name || global?.name || "Índice Global"}</strong>
                 </div>
                 <div className="hero-market-level">
@@ -115,7 +115,7 @@ export function DashboardPage() {
                 <div className="market-block black"><span>ATIVOS</span><strong>{bolsa?.breadth?.total ?? 0}</strong></div>
               </div>
               <div className="hero-market-foot">
-                <span>{intraday?.bars?.length ? "Sessão intradiária real · coletas a cada ~5 min" : `Base 100 · ${fmtDate(showBars?.[0]?.bucket_start)}`}</span>
+                <span>{recent?.bars?.length ? "Últimas 24h · candles de 1h · coletas a cada ~5 min" : `Base 100 · ${fmtDate(showBars?.[0]?.bucket_start)}`}</span>
                 <Link to="/dashboard/bolsa" className="text-link light">Abrir dashboard da Bolsa <ArrowUpRight size={14} /></Link>
               </div>
             </div>
