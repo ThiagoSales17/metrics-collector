@@ -86,7 +86,7 @@ export function HeatmapPanel() {
         <div>
           <span className="eyebrow">{en ? "Market map" : "Mapa de mercado"}</span>
           <h3>{en ? `Heatmap by ${scope === "nation" ? "Nations" : "Towns"}` : `Heatmap por ${scope === "nation" ? "Nações" : "Towns"}`}</h3>
-          <p>{en ? "Area proportional to observed balance in the latest snapshot. Color shows actual change vs previous snapshot; gray = no calculable change." : "Área proporcional ao saldo observado no snapshot mais recente. Cor indica variação real vs snapshot anterior; cinza = sem variação calculável."}</p>
+          <p>{en ? "Area proportional to observed balance in the latest snapshot. Color shows real change vs the reference snapshot (~24h earlier or the oldest available); gray = no comparable previous snapshot." : "Área proporcional ao saldo observado no snapshot mais recente. Cor indica a variação real vs o snapshot de referência (~24h atrás ou o mais antigo disponível); cinza = sem snapshot anterior comparável."}</p>
         </div>
         <div className="segmented dark">
           <button type="button" className={scope === "nation" ? "active" : ""} onClick={() => setScope("nation")}>{en ? "Nations" : "Nações"}</button>
@@ -112,7 +112,7 @@ export function HeatmapPanel() {
                 return (
                   <g key={`${r.name}-${i}`}>
                     <rect x={r.x} y={r.y} width={Math.max(0, r.w - 1.5)} height={Math.max(0, r.h - 1.5)} fill={heatColor(r.changePct)} stroke="#0d1014" strokeWidth={1.5}>
-                      <title>{en ? `${r.name}${r.nationName ? ` · ${r.nationName}` : ""}\nBalance: ${fmtInt(r.balance)} gold\nShare: ${fmtNum(r.sharePct, 2)}%\nChange: ${r.changePct == null ? "no previous snapshot" : `${r.changePct >= 0 ? "+" : ""}${fmtNum(r.changePct, 2)}%`}` : `${r.name}${r.nationName ? ` · ${r.nationName}` : ""}\nSaldo: ${fmtInt(r.balance)} gold\nParticipação: ${fmtNum(r.sharePct, 2)}%\nVariação: ${r.changePct == null ? "sem snapshot anterior" : `${r.changePct >= 0 ? "+" : ""}${fmtNum(r.changePct, 2)}%`}`}</title>
+                      <title>{en ? `${r.name}${r.nationName ? ` · ${r.nationName}` : ""}\nBalance: ${fmtInt(r.balance)} gold\nShare: ${fmtNum(r.sharePct, 2)}%\nChange vs reference: ${r.changePct == null ? "no previous snapshot" : `${r.changePct >= 0 ? "+" : ""}${fmtNum(r.changePct, 2)}%`}${data.previousSnapshotDate ? ` (${fmtDate(data.previousSnapshotDate, true)})` : ""}` : `${r.name}${r.nationName ? ` · ${r.nationName}` : ""}\nSaldo: ${fmtInt(r.balance)} gold\nParticipação: ${fmtNum(r.sharePct, 2)}%\nVariação vs referência: ${r.changePct == null ? "sem snapshot anterior" : `${r.changePct >= 0 ? "+" : ""}${fmtNum(r.changePct, 2)}%`}${data.previousSnapshotDate ? ` (${fmtDate(data.previousSnapshotDate, true)})` : ""}`}</title>
                     </rect>
                     {showLabel && (
                       <text x={r.x + 7} y={r.y + 17} className="tv-heat-label">
@@ -129,7 +129,7 @@ export function HeatmapPanel() {
               })}
             </svg>
           </div>
-          <p className="tv-source-note">{en ? `Source: nations/towns tables from official snapshots · ${fmtDate(data.snapshotDate, true)} · showing ${data.shown} of ${data.totalEntities} entities · HHI/CR4 computed over all entities.` : `Fonte: tabelas nations/towns dos snapshots oficiais · ${fmtDate(data.snapshotDate, true)} · exibindo ${data.shown} de ${data.totalEntities} entidades · HHI/CR4 calculados sobre todas as entidades.`}</p>
+          <p className="tv-source-note">{en ? `Source: nations/towns tables from official snapshots · latest ${fmtDate(data.snapshotDate, true)}${data.previousSnapshotDate ? ` · change vs ${fmtDate(data.previousSnapshotDate, true)} (${data.comparisonBasis === "24h" ? "~24h reference" : "oldest available"})` : " · no previous snapshot for comparison"} · showing ${data.shown} of ${data.totalEntities} entities · HHI/CR4 computed over all entities.` : `Fonte: tabelas nations/towns dos snapshots oficiais · mais recente ${fmtDate(data.snapshotDate, true)}${data.previousSnapshotDate ? ` · variação vs ${fmtDate(data.previousSnapshotDate, true)} (${data.comparisonBasis === "24h" ? "referência ~24h" : "mais antigo disponível"})` : " · sem snapshot anterior para comparação"} · exibindo ${data.shown} de ${data.totalEntities} entidades · HHI/CR4 calculados sobre todas as entidades.`}</p>
         </>
       )}
     </section>

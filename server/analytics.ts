@@ -625,18 +625,34 @@ export function listAnalyticsAssets(url: URL, userId: number | null) {
 export function heatmapData(scopeInput: string | null, limitInput: number | null = 120) {
   const scope = scopeInput === "town" ? "town" : "nation";
   const limit = Math.min(500, Math.max(1, limitInput || 120));
-  const snaps = db.query("SELECT id, collected_at FROM snapshots ORDER BY collected_at DESC LIMIT 2").all() as any[];
+  const snaps = db.query("SELECT id, collected_at, source FROM snapshots ORDER BY collected_at DESC").all() as any[];
   if (!snaps.length) {
     return { available: false, scope, reason: "Nenhum snapshot disponível.", items: [] };
   }
   const latest = snaps[0];
-  const prev = snaps[1] || null;
+  const table = scope === "nation" ? "nations" : "towns";
   const cols = scope === "nation"
     ? "name, balance, residents, towns, town_blocks"
     : "name, balance, residents, town_blocks, nation_name";
-  const latestRows = db.query(`SELECT ${cols} FROM ${scope === "nation" ? "nations" : "towns"} WHERE snapshot_id = ? ORDER BY balance DESC`).all(latest.id) as any[];
+
+  // Referência de variação: snapshot mais próximo de 24h atrás (mesma fonte e com dados reais).
+  // Se ainda não há 24h de histórico, usa o snapshot mais antigo disponível da mesma fonte.
+  // Evita comparar com o snapshot de ~5 min antes, que deixa o heatmap quase todo zerado.
+  const latestMs = Date.parse(latest.collected_at);
+  const targetMs = latestMs - 24 * 3_600_000;
+  const snapIdsWithData = new Set(
+    (db.query(`SELECT DISTINCT snapshot_id FROM ${table}`).all() as any[]).map((r) => Number(r.snapshot_id))
+  );
+  const candidates = snaps.filter((s) => s.id !== latest.id && s.source === latest.source && snapIdsWithData.has(Number(s.id)));
+  let prev: any = null;
+  if (candidates.length) {
+    const atOrBeforeTarget = candidates.find((s) => Date.parse(s.collected_at) <= targetMs);
+    prev = atOrBeforeTarget || candidates[candidates.length - 1];
+  }
+
+  const latestRows = db.query(`SELECT ${cols} FROM ${table} WHERE snapshot_id = ? ORDER BY balance DESC`).all(latest.id) as any[];
   const prevRows = prev
-    ? db.query(`SELECT name, balance FROM ${scope === "nation" ? "nations" : "towns"} WHERE snapshot_id = ?`).all(prev.id) as any[]
+    ? db.query(`SELECT name, balance FROM ${table} WHERE snapshot_id = ?`).all(prev.id) as any[]
     : [];
   const prevMap = new Map(prevRows.map((r) => [r.name, Number(r.balance) || 0]));
   const totalBalance = latestRows.reduce((sum, r) => sum + Math.max(0, Number(r.balance) || 0), 0);
@@ -657,12 +673,14 @@ export function heatmapData(scopeInput: string | null, limitInput: number | null
       townBlocks: Number(r.town_blocks) || 0
     };
   });
+  const comparisonBasis = prev ? (Date.parse(prev.collected_at) <= targetMs ? "24h" : "earliest_available") : null;
   return {
     available: true,
     scope,
     generatedAt: nowIso(),
     snapshotDate: latest.collected_at,
     previousSnapshotDate: prev?.collected_at ?? null,
+    comparisonBasis,
     totalEntities: itemsAll.length,
     totalBalance: round(totalBalance, 2),
     hhi,
