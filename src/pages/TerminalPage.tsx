@@ -112,7 +112,7 @@ const TERMINAL_EN: Record<string, string> = {
 };
 
 function initialTimeframe(symbol: string) { return symbol.toUpperCase() === "ETG" ? "10m" : "1W"; }
-function initialRange(symbol: string) { return symbol.toUpperCase() === "ETG" ? "intraday" : "all"; }
+function initialRange(symbol: string) { return symbol.toUpperCase() === "ETG" ? "24h" : "all"; }
 
 /** Mantém combinações compatíveis com a retenção: 10m só no detalhe cru (24h), 1h/4h até 7d, 1D/1W para todo o histórico. */
 function selectTimeframeCompatible(tf: string, range: string): { timeframe: string; range: string } {
