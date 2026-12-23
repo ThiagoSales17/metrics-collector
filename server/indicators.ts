@@ -5,6 +5,8 @@ export type BarLike = {
   low: number;
   close: number;
   gross_gold?: number | null;
+  gold_open?: number | null;
+  gold_close?: number | null;
   volume_gold?: number;
   volume_units?: number;
   trade_count?: number;

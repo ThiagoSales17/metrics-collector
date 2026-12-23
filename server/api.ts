@@ -190,7 +190,7 @@ function assetBars(asset: AssetRow, period: string | null) {
   const enrich = (bars: any[], timeframe: "10m" | "1h" | "4h" | "1D" | "1W") =>
     asset.kind === "shop" ? bars : attachMacroGrossGold(asset, timeframe, bars).bars;
   if (p === "intraday" || p === "24h") {
-    const obs = db.query("SELECT ts, level, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
+    const obs = db.query("SELECT ts, level, n_components, gold_balance FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
     const tf = p === "intraday" ? "10m" : "1h";
     const bars = buildBars(asset, tf, p, obs).bars;
     if (bars.length) {
@@ -212,7 +212,7 @@ function assetBars(asset: AssetRow, period: string | null) {
       return { bars: out, anchor: out[out.length - 1].bucket_start as string };
     }
   }
-  const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(asset.id) as any[];
+  const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components, gold_open, gold_close FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(asset.id) as any[];
   if (!all.length) return { bars: [], anchor: null as string | null };
   const anchor = all[all.length - 1].bucket_start as string;
   const per = parsePeriod(period);
@@ -334,6 +334,15 @@ function bolsaOverview(url: URL, user: User | null) {
       const latestBal = macroLatest.get(String(a.display_name));
       const refBal = macroRef.get(String(a.display_name));
       grossGoldChange = latestBal != null && refBal != null ? Math.round((latestBal - refBal) * 100) / 100 : null;
+      if (grossGoldChange == null && a.kind === "town" && period === "all") {
+        try {
+          const baseDims = JSON.parse(a.base_dimensions_json || "{}");
+          const curDims = JSON.parse(a.latest_dimensions_json || "{}");
+          const baseGold = Number(baseDims.institutional);
+          const curGold = Number(curDims.institutional);
+          if (Number.isFinite(baseGold) && Number.isFinite(curGold)) grossGoldChange = Math.round((curGold - baseGold) * 100) / 100;
+        } catch {}
+      }
       volumeGold = grossGoldChange ?? 0;
     }
     return {
@@ -418,7 +427,7 @@ function bolsaAsset(ticker: string, url: URL, user: User | null) {
   const asset = getAssetByTicker(ticker);
   if (!asset) return null;
   const period = fmtPeriod(url.searchParams.get("period"));
-  const obs = db.query("SELECT ts, level, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
+  const obs = db.query("SELECT ts, level, n_components, gold_balance FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
   const barsInfo = assetBars(asset, period);
   const latest = obs[obs.length - 1] || (asset.latest_ts ? { ts: asset.latest_ts, level: asset.latest_level } : null);
   const prev = obs[obs.length - 2] || null;
