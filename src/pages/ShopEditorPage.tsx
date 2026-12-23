@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Image as ImageIcon, Info, MapPin, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Image as ImageIcon, Info, MapPin, Plus, Save, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, Loading } from "../components/ui";
@@ -49,6 +49,7 @@ export function ShopEditorPage() {
   const [verificationStatus, setVerificationStatus] = useState("unverified");
   const [itemCount, setItemCount] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState<"banner" | "icon" | null>(null);
 
   useEffect(() => {
     if (!editing) return;
@@ -134,6 +135,23 @@ export function ShopEditorPage() {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   }
 
+  async function uploadImage(kind: "banner" | "icon", file: File | null | undefined) {
+    if (!file || uploading) return;
+    setError(null);
+    if (file.size > 3 * 1024 * 1024) { setError("Imagem muito grande: o limite é 3 MB."); return; }
+    setUploading(kind);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await api<{ url: string }>(`/api/uploads?kind=${kind}`, { method: "POST", body: fd });
+      setForm((prev) => ({ ...prev, [kind === "banner" ? "banner_url" : "icon_url"]: res.url }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erro ao enviar imagem");
+    } finally {
+      setUploading(null);
+    }
+  }
+
   if (authLoading || loading) return <div className="container page"><Loading /></div>;
   if (!user) return (
     <div className="container page narrow">
@@ -210,10 +228,30 @@ export function ShopEditorPage() {
             </div>
           </div>
           <div className="form-grid two">
-            <label className="field"><span>URL do banner</span><input type="text" inputMode="url" maxLength={600} value={form.banner_url} onChange={(e) => setForm({ ...form, banner_url: e.target.value })} placeholder="https://exemplo.com/banner.png" /></label>
-            <label className="field"><span>URL do ícone</span><input type="text" inputMode="url" maxLength={600} value={form.icon_url} onChange={(e) => setForm({ ...form, icon_url: e.target.value })} placeholder="https://exemplo.com/icone.png" /></label>
+            <div className="field">
+              <span>Banner</span>
+              <div className="shop-upload-row">
+                <label className={`btn btn-outline btn-small upload-btn${uploading ? " is-busy" : ""}`}>
+                  <Upload size={14} /> {uploading === "banner" ? "Enviando…" : "Enviar imagem"}
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" disabled={Boolean(uploading)} onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ""; void uploadImage("banner", f); }} />
+                </label>
+                <span className="muted small">PNG, JPG, WebP, GIF ou AVIF · até 3 MB</span>
+              </div>
+              <input type="text" inputMode="url" maxLength={600} value={form.banner_url} onChange={(e) => setForm({ ...form, banner_url: e.target.value })} placeholder="ou cole uma URL: https://exemplo.com/banner.png" aria-label="URL do banner" />
+            </div>
+            <div className="field">
+              <span>Ícone</span>
+              <div className="shop-upload-row">
+                <label className={`btn btn-outline btn-small upload-btn${uploading ? " is-busy" : ""}`}>
+                  <Upload size={14} /> {uploading === "icon" ? "Enviando…" : "Enviar imagem"}
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" disabled={Boolean(uploading)} onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ""; void uploadImage("icon", f); }} />
+                </label>
+                <span className="muted small">PNG, JPG, WebP, GIF ou AVIF · até 3 MB</span>
+              </div>
+              <input type="text" inputMode="url" maxLength={600} value={form.icon_url} onChange={(e) => setForm({ ...form, icon_url: e.target.value })} placeholder="ou cole uma URL: https://exemplo.com/icone.png" aria-label="URL do ícone" />
+            </div>
           </div>
-          <p className="muted small">Use imagens http(s) ou caminhos locais iniciados por / (ex.: /flags/br.png). Banner recomendado: proporção larga; ícone: imagem quadrada.</p>
+          <p className="muted small">Envie a imagem do seu computador ou cole uma URL http(s) / caminho local iniciado por / (ex.: /flags/br.png). Banner recomendado: proporção larga; ícone: imagem quadrada.</p>
         </div>
 
         <div className="form-section">

@@ -3,6 +3,7 @@ import { getUser, isAdminUser, publicUser, type User } from "./auth";
 import { getCollectorStatus, runCollection } from "./collector";
 import { buildBars, buildBarsFromStored, getAssetAnalytics, heatmapData, listAnalyticsAssets, economyAnalytics, macroAnalytics, publicMarketPreview } from "./analytics";
 import { connectPlayer, EarthMcError, syncConnectionShops } from "./earthmc";
+import { uploadShopImage } from "./uploads";
 import { ensureShopAsset, getAssetByTicker, rebuildBarsForAsset, refreshShopObservation, type AssetRow } from "./bolsa";
 import {
   createManualShop,
@@ -753,6 +754,13 @@ export async function handleApi(req: Request, url: URL): Promise<Response | null
         row.id, user?.id ?? null, String(body.reason || "outro").slice(0, 60), String(body.details || "").slice(0, 500), nowIso()
       );
       return json({ ok: true });
+    }
+
+    // Upload de imagens de lojas (banner/ícone)
+    if (method === "POST" && path === "/api/uploads") {
+      const u = await requireUser(req);
+      const result = await uploadShopImage(req, u.id, url.searchParams.get("kind"));
+      return json(result, { status: 201 });
     }
 
     // Me / connections
