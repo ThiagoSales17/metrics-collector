@@ -233,7 +233,7 @@ export function BolsaPage() {
         <SectionHead
           kicker="Board de ativos"
           title={scope === "shop" ? "Lojas na Bolsa" : scope === "global" ? "Índice Global" : "Ativos por escopo"}
-          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · variação contra a observação anterior disponível · bases pequenas podem ter variações extremas`}
+          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · Variação = nível do índice (pontos) da primeira até a última observação disponível no período (~24h de observações cruas) · Ouro bruto = variação líquida do saldo em ouro · bases pequenas podem ter variações extremas`}
         />
         {loading && data && <div className="inline-loading"><span className="spinner" /> Atualizando board…</div>}
         {!loading && data?.items?.length === 0 && (
@@ -250,7 +250,7 @@ export function BolsaPage() {
               <table className="data-table board-table">
                 <thead>
                   <tr>
-                    <th>Ticker</th><th>Ativo</th><th>Tipo</th><th className="num">Nível</th><th className="num">Variação</th><th className="num">Ouro bruto</th><th>Cobertura</th><th aria-label="Watchlist" />
+                    <th>Ticker</th><th>Ativo</th><th>Tipo</th><th className="num">Nível</th><th className="num" title="Variação percentual do nível do índice (em pontos) entre a primeira e a última observação disponível no período">Variação</th><th className="num" title="Variação líquida do saldo em ouro no período (ativos macro) ou vendas reais rastreadas (lojas)">Ouro bruto</th><th>Cobertura</th><th aria-label="Watchlist" />
                   </tr>
                 </thead>
                 <tbody>
