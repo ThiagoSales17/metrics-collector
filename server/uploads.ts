@@ -30,8 +30,8 @@ function sniffImage(bytes: Uint8Array): string | null {
     if (riff === "RIFF" && webp === "WEBP") return "image/webp";
   }
   if (bytes.length >= 12) {
-    const brand = new TextDecoder().decode(bytes.slice(4, 12));
-    if (brand === "ftypavif" || brand === "ftypavis") return "image/avif";
+    const header = new TextDecoder().decode(bytes.slice(4, Math.min(bytes.length, 64)));
+    if (header.startsWith("ftyp") && (header.includes("avif") || header.includes("avis"))) return "image/avif";
   }
   return null;
 }
