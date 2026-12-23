@@ -20,21 +20,24 @@ function utcWeekKey(ms: number): string {
   return new Date(midnight - offset * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** Decide quais snapshots preservar: 24h completas, depois 1/hora (7d), 1/dia (180d), 1/semana (antigos). */
+/**
+ * Snapshots: mantém os 2 mais recentes completos (dados atuais) e o histórico downsampleado:
+ * 1/hora nos últimos 7 dias, 1/dia por 180 dias e 1/semana depois. Seed sempre preservado.
+ */
 export function selectSnapshotsToDelete(snaps: SnapRow[], nowMs: number): number[] {
   const keep = new Set<number>();
   const hourKeep = new Map<string, number>();
   const dayKeep = new Map<string, number>();
   const weekKeep = new Map<string, number>();
   const sorted = snaps.slice().sort((a, b) => Date.parse(a.collected_at) - Date.parse(b.collected_at));
+  // Dados atuais: mantém os dois snapshots mais recentes (players/towns brutos e dashboard).
+  for (const s of sorted.slice(-2)) keep.add(s.id);
   for (const s of sorted) {
     const t = Date.parse(s.collected_at);
     if (!Number.isFinite(t)) { keep.add(s.id); continue; }
     if (s.source === "seed") { keep.add(s.id); continue; }
     const age = nowMs - t;
-    if (age <= 24 * 3_600_000) {
-      keep.add(s.id);
-    } else if (age <= 7 * 86_400_000) {
+    if (age <= 7 * 86_400_000) {
       hourKeep.set(s.collected_at.slice(0, 13), s.id);
     } else if (age <= 180 * 86_400_000) {
       dayKeep.set(utcDayKey(t), s.id);
@@ -51,7 +54,8 @@ export function selectSnapshotsToDelete(snaps: SnapRow[], nowMs: number): number
 /**
  * Retenção de armazenamento:
  * - observações cruas: 24h
- * - snapshots/nations: 24h completos -> 1/hora (7d) -> 1/dia (180d) -> 1/semana
+ * - snapshots: 2 mais recentes completos -> 1/hora (7d) -> 1/dia (180d) -> 1/semana
+ * - nations: 1/hora nas últimas 24h + histórico downsampleado (1/h 7d, 1/d 180d, 1/semana)
  * - barras: 1h por 7d; 1D por 180d; 1W preservadas
  */
 export function runRetention(nowMs = Date.now()): RetentionResult {

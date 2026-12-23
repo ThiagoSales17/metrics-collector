@@ -522,11 +522,21 @@ function goldBalanceSeries(asset: AssetRow): GoldPoint[] {
   if (asset.kind === "shop") return [];
   if (asset.kind === "global") {
     const rows = db.query("SELECT collected_at, metrics_json FROM snapshots ORDER BY collected_at ASC").all() as any[];
-    return rows.map((r) => {
+    const map = new Map<number, number>();
+    for (const r of rows) {
       let metrics: any = {};
       try { metrics = JSON.parse(r.metrics_json || "{}"); } catch {}
-      return { t: Date.parse(r.collected_at), v: Number(metrics.totalGold ?? 0) };
-    }).filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v));
+      const t = Date.parse(r.collected_at), v = Number(metrics.totalGold ?? 0);
+      if (Number.isFinite(t) && Number.isFinite(v)) map.set(t, v);
+    }
+    const obsRows = db.query(
+      "SELECT ts, gold_balance FROM market_observations WHERE asset_id = ? AND gold_balance IS NOT NULL ORDER BY ts ASC"
+    ).all(asset.id) as any[];
+    for (const r of obsRows) {
+      const t = Date.parse(r.ts), v = Number(r.gold_balance);
+      if (Number.isFinite(t) && Number.isFinite(v)) map.set(t, v);
+    }
+    return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ t, v }));
   }
   const table = asset.kind === "nation" ? "nations" : "towns";
   const ref = asset.ref_uuid && !asset.ref_uuid.startsWith("name:") ? asset.ref_uuid : null;
