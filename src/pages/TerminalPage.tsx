@@ -104,6 +104,7 @@ const TERMINAL_EN: Record<string, string> = {
   "Panorama macro": "Macro panorama",
   "Dados brutos": "Raw data",
   "Ouro bruto": "Gross gold",
+  "Ouro bruto no período:": "Gross gold in period:",
   "Transações": "Trades",
   "Obs.": "Obs.",
   "Sem barras para este período.": "No bars for this period.",
@@ -161,6 +162,7 @@ export function TerminalPage() {
     if (gap) return `${gap[1]} time gap(s) between observations: candles only show buckets with real data.`;
     if (w.startsWith("Período histórico servido")) return "Historical period served from persisted aggregated bars; raw detail covers the last 24h.";
     if (w.startsWith("Ouro bruto oculto")) return "Gross gold hidden: no real sales from verified opt-in shops in this period.";
+    if (w.startsWith("Ouro bruto indisponível")) return "Gross gold unavailable: no gold balance series for this asset in the period.";
     if (w.startsWith("Volume oculto")) return "Gross gold hidden: no real sales from verified opt-in shops in this period.";
     if (w.startsWith("Índice sintético")) return "Synthetic index in points (base 100); not a stock or gold quote.";
     return w;
@@ -437,6 +439,9 @@ export function TerminalPage() {
           <div className="tv-chart-footer">
             <span><strong>{T("Fonte:")}</strong> {data?.metadata?.source || T("API oficial EarthMC v4")}</span>
             <span><strong>{T("Periodicidade:")}</strong> {translatePeriodicity(data?.metadata?.periodicity) || `${timeframe}`}</span>
+            {data?.metadata?.grossGoldChange != null && (
+              <span><strong>{T("Ouro bruto no período:")}</strong> <span className={changeClass(Number(data.metadata.grossGoldChange))}>{Number(data.metadata.grossGoldChange) > 0 ? "+" : ""}{fmtNum(Number(data.metadata.grossGoldChange), 2)} gold</span></span>
+            )}
             <span><strong>{T("Observações:")}</strong> {data?.metadata?.observationCount ?? 0} {T("totais")} · {data?.metadata?.observationsInRange ?? 0} {T("no período")}</span>
             <span><strong>Auto-refresh:</strong> {LIVE_REFRESH_MINUTES} min</span>
             {data?.metadata?.medianGapMinutes != null && <span><strong>{T("Lacuna mediana:")}</strong> {fmtNum(data.metadata.medianGapMinutes, 1)} min</span>}
@@ -580,7 +585,7 @@ export function TerminalPage() {
                         <td className="num mono">{fmtNum(b.high, 2)}</td>
                         <td className="num mono">{fmtNum(b.low, 2)}</td>
                         <td className="num mono">{fmtNum(b.close, 2)}</td>
-                        <td className="num mono">{b.volume_gold > 0 ? `${fmtNum(b.volume_gold, 2)} gold` : "—"}</td>
+                        <td className="num mono">{b.gross_gold != null ? `${Number(b.gross_gold) > 0 ? "+" : ""}${fmtNum(Number(b.gross_gold), 2)} gold` : b.volume_gold > 0 ? `+${fmtNum(b.volume_gold, 2)} gold` : "—"}</td>
                         <td className="num mono">{b.trade_count > 0 ? fmtInt(b.trade_count) : "—"}</td>
                         <td className="num mono">{b.observation_count || 1}{b.observation_count === 1 ? (en ? " (flat)" : " (plana)") : ""}</td>
                       </tr>

@@ -109,7 +109,7 @@ export function BolsaPage() {
         <div>
           <span className="eyebrow"><TrendingUp size={14} /> Bolsa de índices · dashboard</span>
           <h1>Dashboard da <em>Bolsa</em></h1>
-          <p className="page-lede">Global, Nações, Towns e Lojas registradas em um só pregão. Candles OHLC calculados com observações reais; o ouro bruto é a soma das vendas rastreadas — sem candles inventados e sem book fictício.</p>
+          <p className="page-lede">Global, Nações, Towns e Lojas registradas em um só pregão. Candles OHLC calculados com observações reais; o ouro bruto mostra a variação do saldo em ouro nos ativos macro e as vendas rastreadas nas lojas — sem candles inventados e sem book fictício.</p>
         </div>
         <div className="disclaimer-box">
           <Info size={16} />
@@ -261,7 +261,11 @@ export function BolsaPage() {
                       <td><KindBadge kind={a.kind} /></td>
                       <td className="num mono">{fmtNum(a.level, 2)}</td>
                       <td className="num"><span className={`change-block ${a.changePct > 0.0001 ? "up" : a.changePct < -0.0001 ? "down" : "flat"}`}>{a.changePct >= 0 ? "+" : ""}{fmtNum(a.changePct, 2)}%</span></td>
-                      <td className="num mono">{a.volumeGold > 0 ? `${fmtCompact(a.volumeGold)} gold` : <span className="muted">—</span>}</td>
+                      <td className="num mono" title={a.kind === "shop" ? "Vendas reais rastreadas no período" : "Variação líquida do saldo em ouro no período"}>
+                        {Math.abs(Number(a.volumeGold) || 0) > 0.0001
+                          ? `${a.kind !== "shop" && Number(a.volumeGold) > 0 ? "+" : ""}${fmtCompact(Number(a.volumeGold))} gold`
+                          : a.grossGoldChange === 0 ? "0 gold" : <span className="muted">—</span>}
+                      </td>
                       <td><span className="coverage-pill">{coverageLabel(a)}</span></td>
                       <td>
                         {user ? (

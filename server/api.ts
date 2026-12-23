@@ -1,7 +1,7 @@
 import { db, nowIso, getState, setState } from "./db";
 import { getUser, isAdminUser, publicUser, type User } from "./auth";
 import { getCollectorStatus, runCollection } from "./collector";
-import { buildBars, buildBarsFromStored, getAssetAnalytics, heatmapData, listAnalyticsAssets, economyAnalytics, macroAnalytics, publicMarketPreview } from "./analytics";
+import { attachMacroGrossGold, buildBars, buildBarsFromStored, getAssetAnalytics, heatmapData, listAnalyticsAssets, economyAnalytics, macroAnalytics, publicMarketPreview } from "./analytics";
 import { connectPlayer, EarthMcError, syncConnectionShops } from "./earthmc";
 import { uploadShopImage } from "./uploads";
 import { ensureShopAsset, getAssetByTicker, rebuildBarsForAsset, refreshShopObservation, type AssetRow } from "./bolsa";
@@ -187,18 +187,30 @@ function explorerHandler(url: URL) {
 
 function assetBars(asset: AssetRow, period: string | null) {
   const p = period || "all";
+  const enrich = (bars: any[], timeframe: "10m" | "1h" | "4h" | "1D" | "1W") =>
+    asset.kind === "shop" ? bars : attachMacroGrossGold(asset, timeframe, bars).bars;
   if (p === "intraday" || p === "24h") {
     const obs = db.query("SELECT ts, level, n_components FROM market_observations WHERE asset_id = ? ORDER BY ts ASC").all(asset.id) as any[];
-    const bars = buildBars(asset, p === "intraday" ? "10m" : "1h", p, obs).bars;
-    if (bars.length) return { bars, anchor: bars[bars.length - 1].bucket_start as string };
+    const tf = p === "intraday" ? "10m" : "1h";
+    const bars = buildBars(asset, tf, p, obs).bars;
+    if (bars.length) {
+      const out = enrich(bars, tf);
+      return { bars: out, anchor: out[out.length - 1].bucket_start as string };
+    }
   }
   if (p === "7d") {
     const stored = buildBarsFromStored(asset, "1h", "7d");
-    if (stored?.bars.length) return { bars: stored.bars, anchor: stored.bars[stored.bars.length - 1].bucket_start as string };
+    if (stored?.bars.length) {
+      const out = enrich(stored.bars, stored.timeframe);
+      return { bars: out, anchor: out[out.length - 1].bucket_start as string };
+    }
   }
   if (p === "30d" || p === "90d" || p === "all") {
     const stored = buildBarsFromStored(asset, "1D", p);
-    if (stored?.bars.length) return { bars: stored.bars, anchor: stored.bars[stored.bars.length - 1].bucket_start as string };
+    if (stored?.bars.length) {
+      const out = enrich(stored.bars, stored.timeframe);
+      return { bars: out, anchor: out[out.length - 1].bucket_start as string };
+    }
   }
   const all = db.query("SELECT bucket_start, open, high, low, close, volume_gold, volume_units, trade_count, no_new_data, n_components FROM market_bars WHERE asset_id = ? AND interval = '1h' ORDER BY bucket_start ASC").all(asset.id) as any[];
   if (!all.length) return { bars: [], anchor: null as string | null };
@@ -206,6 +218,7 @@ function assetBars(asset: AssetRow, period: string | null) {
   const per = parsePeriod(period);
   const start = per ? new Date(new Date(anchor).getTime() - per.ms).toISOString() : null;
   let bars = start ? all.filter((b) => b.bucket_start >= start) : all;
+  bars = enrich(bars, "1h");
   return { bars, anchor };
 }
 
@@ -245,6 +258,51 @@ function bolsaOverview(url: URL, user: User | null) {
     for (const r of w) watchSet.add(r.ticker);
   }
   const p = parsePeriod(period);
+  // Ouro bruto dos ativos macro = variação líquida do saldo em ouro entre a referência do período e o snapshot mais recente.
+  const macroLatest = new Map<string, number>();
+  const macroRef = new Map<string, number>();
+  let globalGoldChange: number | null = null;
+  {
+    const snaps = db.query("SELECT id, collected_at, source, metrics_json FROM snapshots ORDER BY collected_at DESC").all() as any[];
+    if (snaps.length && kinds.some((k) => k !== "shop")) {
+      const latestSnap = snaps[0];
+      const latestMs = Date.parse(latestSnap.collected_at);
+      const sameSource = snaps.filter((x) => x.id !== latestSnap.id && x.source === latestSnap.source);
+      let ref: any = null;
+      if (period === "all") {
+        ref = sameSource.length ? sameSource[sameSource.length - 1] : null;
+      } else {
+        const targetMs = period === "intraday"
+          ? (() => { const d = new Date(latestMs); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); })()
+          : latestMs - (p?.ms ?? 30 * 86400_000);
+        ref = sameSource.find((x) => Date.parse(x.collected_at) <= targetMs) || sameSource[sameSource.length - 1] || null;
+      }
+      const totalOf = (snap: any) => {
+        let m: any = {};
+        try { m = JSON.parse(snap?.metrics_json || "{}"); } catch {}
+        const v = Number(m.totalGold);
+        return Number.isFinite(v) ? v : null;
+      };
+      if (ref) {
+        const lt = totalOf(latestSnap), rt = totalOf(ref);
+        if (lt != null && rt != null) globalGoldChange = Math.round((lt - rt) * 100) / 100;
+        if (kinds.includes("nation")) {
+          const rows = db.query("SELECT snapshot_id, name, balance FROM nations WHERE snapshot_id IN (?, ?)").all(latestSnap.id, ref.id) as any[];
+          for (const r of rows) {
+            const map = Number(r.snapshot_id) === Number(latestSnap.id) ? macroLatest : macroRef;
+            map.set(String(r.name), Number(r.balance) || 0);
+          }
+        }
+        if (kinds.includes("town")) {
+          const rows = db.query("SELECT snapshot_id, name, balance FROM towns WHERE snapshot_id IN (?, ?)").all(latestSnap.id, ref.id) as any[];
+          for (const r of rows) {
+            const map = Number(r.snapshot_id) === Number(latestSnap.id) ? macroLatest : macroRef;
+            map.set(String(r.name), Number(r.balance) || 0);
+          }
+        }
+      }
+    }
+  }
   const decorated = filtered.map((a) => {
     const obs = obsByAsset.get(a.id) || [];
     const latest = obs[obs.length - 1] || null;
@@ -261,11 +319,22 @@ function bolsaOverview(url: URL, user: User | null) {
     const volumeCutoff = anchorMs - (p?.ms ?? 30 * 86400_000);
     let volumeGold = 0;
     let trades = 0;
-    for (const b of assetBars) {
-      if (Date.parse(b.bucket_start) >= volumeCutoff) {
-        volumeGold += Number(b.volume_gold) || 0;
-        trades += Number(b.trade_count) || 0;
+    let grossGoldChange: number | null = null;
+    if (a.kind === "shop") {
+      for (const b of assetBars) {
+        if (Date.parse(b.bucket_start) >= volumeCutoff) {
+          volumeGold += Number(b.volume_gold) || 0;
+          trades += Number(b.trade_count) || 0;
+        }
       }
+    } else if (a.kind === "global") {
+      grossGoldChange = globalGoldChange;
+      volumeGold = grossGoldChange ?? 0;
+    } else {
+      const latestBal = macroLatest.get(String(a.display_name));
+      const refBal = macroRef.get(String(a.display_name));
+      grossGoldChange = latestBal != null && refBal != null ? Math.round((latestBal - refBal) * 100) / 100 : null;
+      volumeGold = grossGoldChange ?? 0;
     }
     return {
       id: a.id,
@@ -283,6 +352,7 @@ function bolsaOverview(url: URL, user: User | null) {
       coverage,
       nComponents: latest.n_components,
       volumeGold,
+      grossGoldChange,
       trades,
       watchlisted: watchSet.has(a.ticker),
       latestBar: lastBar ?? null
@@ -321,7 +391,7 @@ function bolsaOverview(url: URL, user: User | null) {
   }
   const counts = { global: 0, nation: 0, town: 0, shop: 0 } as Record<string, number>;
   for (const d of decorated) counts[d.kind] = (counts[d.kind] || 0) + 1;
-  const totalVolume = decorated.reduce((acc, d) => acc + (d.volumeGold || 0), 0);
+  const totalVolume = decorated.reduce((acc, d) => acc + (d.kind === "shop" ? (d.volumeGold || 0) : 0), 0);
   const topGainers = decorated.slice().sort((a, b) => b.changePct - a.changePct).slice(0, 5);
   const topLosers = decorated.slice().sort((a, b) => a.changePct - b.changePct).slice(0, 5);
   const watchlist = decorated.filter((d) => d.watchlisted).slice(0, 6);

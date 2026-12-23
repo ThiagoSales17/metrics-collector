@@ -477,6 +477,99 @@ function priceAnalysis() {
   };
 }
 
+type GoldPoint = { t: number; v: number };
+
+function lastGoldIndexAtOrBefore(series: GoldPoint[], x: number): number {
+  let lo = 0, hi = series.length - 1, ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid].t <= x) { ans = mid; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return ans;
+}
+
+function firstGoldIndexAtOrAfter(series: GoldPoint[], x: number): number {
+  let lo = 0, hi = series.length - 1, ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid].t >= x) { ans = mid; hi = mid - 1; }
+    else lo = mid + 1;
+  }
+  return ans;
+}
+
+function goldBalanceSeries(asset: AssetRow): GoldPoint[] {
+  if (asset.kind === "shop") return [];
+  if (asset.kind === "global") {
+    const rows = db.query("SELECT collected_at, metrics_json FROM snapshots ORDER BY collected_at ASC").all() as any[];
+    return rows.map((r) => {
+      let metrics: any = {};
+      try { metrics = JSON.parse(r.metrics_json || "{}"); } catch {}
+      return { t: Date.parse(r.collected_at), v: Number(metrics.totalGold ?? 0) };
+    }).filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v));
+  }
+  const table = asset.kind === "nation" ? "nations" : "towns";
+  const ref = asset.ref_uuid && !asset.ref_uuid.startsWith("name:") ? asset.ref_uuid : null;
+  const rows = ref
+    ? db.query(
+        `SELECT s.collected_at AS ts, x.balance AS balance
+         FROM ${table} x JOIN snapshots s ON s.id = x.snapshot_id
+         WHERE x.uuid = ? OR x.name = ?
+         ORDER BY s.collected_at ASC`
+      ).all(ref, asset.display_name) as any[]
+    : db.query(
+        `SELECT s.collected_at AS ts, x.balance AS balance
+         FROM ${table} x JOIN snapshots s ON s.id = x.snapshot_id
+         WHERE x.name = ?
+         ORDER BY s.collected_at ASC`
+      ).all(asset.display_name) as any[];
+  return rows
+    .map((r) => ({ t: Date.parse(r.ts), v: Number(r.balance) || 0 }))
+    .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v));
+}
+
+/** Calcula a variação líquida do saldo em ouro (ouro bruto) por barra para ativos macro. */
+export function attachMacroGrossGold(asset: AssetRow, timeframe: Timeframe, bars: any[]): {
+  bars: any[];
+  totalChange: number | null;
+  startBalance: number | null;
+  endBalance: number | null;
+} {
+  if (asset.kind === "shop") {
+    return { bars: bars.map((b) => ({ ...b })), totalChange: null, startBalance: null, endBalance: null };
+  }
+  const series = goldBalanceSeries(asset);
+  if (!series.length) {
+    return { bars: bars.map((b) => ({ ...b, gross_gold: null })), totalChange: null, startBalance: null, endBalance: null };
+  }
+  const step = TF_MS[timeframe];
+  const firstStart = Date.parse(bars[0].bucket_start);
+  const minBaselineT = firstStart - step * 2;
+  const enriched = bars.map((b) => {
+    const start = Date.parse(b.bucket_start);
+    if (!Number.isFinite(start) || !Number.isFinite(step)) return { ...b, gross_gold: null };
+    const end = start + step;
+    const endIdx = lastGoldIndexAtOrBefore(series, end - 1);
+    const firstInBucket = firstGoldIndexAtOrAfter(series, start);
+    if (endIdx < 0 || firstInBucket < 0 || series[firstInBucket].t >= end) return { ...b, gross_gold: 0 };
+    let baseIdx = lastGoldIndexAtOrBefore(series, start - 1);
+    if (baseIdx < 0 || series[baseIdx].t < minBaselineT) baseIdx = firstInBucket;
+    return { ...b, gross_gold: round(series[endIdx].v - series[baseIdx].v, 2) };
+  });
+  const lastEnd = Date.parse(bars[bars.length - 1].bucket_start) + step;
+  let startIdx = lastGoldIndexAtOrBefore(series, firstStart - 1);
+  if (startIdx < 0 || series[startIdx].t < minBaselineT) startIdx = firstGoldIndexAtOrAfter(series, firstStart);
+  const endIdx = lastGoldIndexAtOrBefore(series, lastEnd - 1);
+  const totalChange = startIdx >= 0 && endIdx >= 0 ? round(series[endIdx].v - series[startIdx].v, 2) : null;
+  return {
+    bars: enriched,
+    totalChange,
+    startBalance: startIdx >= 0 ? round(series[startIdx].v, 2) : null,
+    endBalance: endIdx >= 0 ? round(series[endIdx].v, 2) : null
+  };
+}
+
 export function getAssetAnalytics(tickerInput: string, timeframeInput: string | null, rangeInput: string | null, userId: number | null = null) {
   const ticker = tickerInput.toUpperCase();
   const requestedTimeframe = normalizeTimeframe(timeframeInput);
@@ -506,7 +599,18 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
       built = buildBars(asset, timeframe, range, observations);
     }
   }
-  const indicators = computeAssetIndicators(built.bars);
+  let bars = built.bars;
+  let grossGoldChange: number | null = null;
+  let grossGoldStart: number | null = null;
+  let grossGoldEnd: number | null = null;
+  if (asset.kind !== "shop") {
+    const enriched = attachMacroGrossGold(asset, timeframe, bars);
+    bars = enriched.bars;
+    grossGoldChange = enriched.totalChange;
+    grossGoldStart = enriched.startBalance;
+    grossGoldEnd = enriched.endBalance;
+  }
+  const indicators = computeAssetIndicators(bars);
   const rawLatest = observations[observations.length - 1] || null;
   const latestObs = rawLatest || (asset.latest_ts ? { ts: asset.latest_ts, level: asset.latest_level } : null);
   const latestSnap = db.query("SELECT * FROM snapshots ORDER BY collected_at DESC LIMIT 1").get() as any;
@@ -520,7 +624,9 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
   const dayChange = observations.length >= 2 && observations[observations.length - 2].level > 0
     ? ((latestObs.level / observations[observations.length - 2].level) - 1) * 100
     : 0;
-  const hasRealVolume = built.bars.some((b: any) => Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
+  const hasGrossGold = asset.kind !== "shop"
+    ? bars.some((b: any) => b.gross_gold != null)
+    : bars.some((b: any) => Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
 
   return {
     generatedAt: nowIso(),
@@ -544,7 +650,7 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
     lastObservationAt: latestObs?.ts ?? null,
     coverage,
     dimensions,
-    bars: built.bars,
+    bars,
     indicators,
     marketCap,
     metadata: {
@@ -559,13 +665,19 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
       averageGapMinutes: built.metadata.averageGapMinutes,
       medianGapMinutes: built.metadata.medianGapMinutes,
       gapCount: built.metadata.gapCount ?? 0,
-      hasRealVolume,
+      hasGrossGold,
+      grossGoldMode: asset.kind === "shop" ? "sales" : "variation",
+      grossGoldChange,
+      grossGoldStart,
+      grossGoldEnd,
+      hasRealVolume: hasGrossGold,
       availableTimeframes,
       snapshotDate: latestSnap?.collected_at ?? null,
       warnings: [
         built.metadata.gapCount > 0 ? `${built.metadata.gapCount} lacuna(s) temporal(is) entre observações: os candles mostram apenas buckets com dados reais.` : null,
         storedUsed ? "Período histórico servido a partir de barras agregadas persistidas; o detalhe cru cobre as últimas 24h." : null,
-        !hasRealVolume ? "Ouro bruto oculto: não há vendas reais de lojas verificadas opt-in neste período." : null,
+        asset.kind === "shop" && !hasGrossGold ? "Ouro bruto oculto: não há vendas reais de lojas verificadas opt-in neste período." : null,
+        asset.kind !== "shop" && !hasGrossGold ? "Ouro bruto indisponível: sem série de saldo em ouro para este ativo no período." : null,
         asset.kind !== "shop" ? "Índice sintético em pontos (base 100); não é ação nem cotação em gold." : null
       ].filter(Boolean)
     }

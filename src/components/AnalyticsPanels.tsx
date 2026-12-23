@@ -177,7 +177,7 @@ export function IndicatorAvailabilityPanel({ indicators, metadata }: { indicator
                 <td className="mono">{ind.minRequired} {en ? "bars" : "barras"}{ind.id === "rsi14" ? " (14+1)" : ""}</td>
                 <td className="mono">{ind.observationsUsed ?? metadata?.bars ?? 0}</td>
                 <td><StatusBadge ok={ind.available} /></td>
-                <td className="tv-muted-cell">{ind.reason || (ind.points?.length ? (en ? `${ind.points.length} valid point(s) calculated on the selected series.` : `${ind.points.length} ponto(s) válido(s) calculado(s) sobre a série selecionada.`) : (en ? "Calculated on the selected series." : "Calculado sobre a série selecionada."))}</td>
+                <td className="tv-muted-cell">{ind.reason || (ind.available && ind.note ? (ind.id === "volume" && en ? (ind.mode === "variation" ? "Net change in observed gold balance per bar (official snapshots); zero is real, no interpolation." : "Sum of real sales (ShopSoldItem) per bar from verified opt-in shops only.") : ind.note) : (ind.points?.length ? (en ? `${ind.points.length} valid point(s) calculated on the selected series.` : `${ind.points.length} ponto(s) válido(s) calculado(s) sobre a série selecionada.`) : (en ? "Calculated on the selected series." : "Calculado sobre a série selecionada.")))}</td>
               </tr>
             ))}
             <tr>

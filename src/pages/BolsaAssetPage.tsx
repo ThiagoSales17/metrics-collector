@@ -88,6 +88,9 @@ export function BolsaAssetPage() {
         <div className="asset-price">
           <strong>{data.level != null ? fmtNum(data.level, 2) : "—"}</strong>
           <span className={changeClass(data.changePct)}>{data.changePct >= 0 ? "+" : ""}{fmtNum(data.changePct, 2)}% no período</span>
+          {!isShop && data.metadata?.grossGoldChange != null && (
+            <span className={changeClass(Number(data.metadata.grossGoldChange))}>Ouro bruto: {Number(data.metadata.grossGoldChange) > 0 ? "+" : ""}{fmtNum(Number(data.metadata.grossGoldChange), 2)} gold no período</span>
+          )}
           {user ? (
             <button type="button" className={`btn btn-outline btn-small ${data.watchlisted ? "is-watched" : ""}`} onClick={toggleWatch}>
               <Star size={15} fill={data.watchlisted ? "currentColor" : "none"} /> {data.watchlisted ? "Na watchlist" : "Watchlist"}
@@ -113,7 +116,9 @@ export function BolsaAssetPage() {
           </div>
           <CandlestickChart bars={data.bars} height={390} emptyLabel="Sem barras para este período." />
           <div className="chart-foot light">
-            <span>Ouro bruto = vendas reais de lojas opt-in no bucket. Sem lojas conectadas, o ouro bruto fica zerado — não estimamos.</span>
+            <span>{isShop
+              ? "Ouro bruto = vendas reais de lojas opt-in no bucket. Sem lojas conectadas, o ouro bruto fica zerado — não estimamos."
+              : `Ouro bruto = variação líquida do saldo observado em ouro por barra (snapshots oficiais).${data.metadata?.grossGoldChange != null ? ` No período: ${Number(data.metadata.grossGoldChange) > 0 ? "+" : ""}${fmtNum(Number(data.metadata.grossGoldChange), 2)} gold.` : ""}`}</span>
           </div>
         </section>
 

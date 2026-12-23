@@ -4,6 +4,7 @@ export type BarLike = {
   high: number;
   low: number;
   close: number;
+  gross_gold?: number | null;
   volume_gold?: number;
   volume_units?: number;
   trade_count?: number;
@@ -223,17 +224,34 @@ export function computeAssetIndicators(bars: BarLike[]) {
     points: macdPoints
   };
 
-  const volumeBars = bars.filter((b) => Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
+  const macroGoldBars = bars.filter((b) => b.gross_gold != null);
+  const macroMode = macroGoldBars.length > 0;
+  const volumeBars = macroMode
+    ? macroGoldBars.filter((b) => Number(b.gross_gold) !== 0)
+    : bars.filter((b) => Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
+  const grossTotal = macroMode
+    ? macroGoldBars.reduce((a, b) => a + Number(b.gross_gold || 0), 0)
+    : bars.reduce((a, b) => a + Number(b.volume_gold || 0), 0);
+  const volumeAvailable = macroMode ? macroGoldBars.length > 0 : volumeBars.length > 0;
   const volume = {
     id: "volume",
     label: "Ouro bruto",
-    available: volumeBars.length > 0,
+    mode: macroMode ? "variation" : "sales",
+    available: volumeAvailable,
     minRequired: 1,
     observationsUsed: bars.length,
-    totalVolumeGold: round(bars.reduce((a, b) => a + Number(b.volume_gold || 0), 0), 2),
-    totalTrades: bars.reduce((a, b) => a + Number(b.trade_count || 0), 0),
-    reason: volumeBars.length ? null : "Nenhuma venda real rastreada em lojas opt-in neste período.",
-    points: volumeBars.map((b) => ({ ts: b.bucket_start, value: round(Number(b.volume_gold || 0), 2) }))
+    totalVolumeGold: round(grossTotal, 2),
+    totalTrades: macroMode ? 0 : bars.reduce((a, b) => a + Number(b.trade_count || 0), 0),
+    reason: volumeAvailable ? null : macroMode
+      ? "Sem série de saldo em ouro para este ativo neste período."
+      : "Nenhuma venda real rastreada em lojas opt-in neste período.",
+    note: macroMode
+      ? "Variação líquida do saldo observado em ouro por barra (snapshots oficiais); zero é real, sem interpolação."
+      : "Soma de vendas reais (ShopSoldItem) por barra; somente lojas verificadas opt-in.",
+    points: volumeBars.map((b) => ({
+      ts: b.bucket_start,
+      value: round(macroMode ? Number(b.gross_gold || 0) : Number(b.volume_gold || 0), 2)
+    }))
   };
 
   const volatility = realizedVolatility(closes, 10);

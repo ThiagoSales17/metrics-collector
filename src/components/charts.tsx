@@ -7,6 +7,7 @@ export type Bar = {
   high: number;
   low: number;
   close: number;
+  gross_gold?: number | null;
   volume_gold?: number;
   volume_units?: number;
   trade_count?: number;
@@ -34,6 +35,14 @@ function useWidth<T extends HTMLElement>() {
     return () => ro.disconnect();
   }, [node]);
   return { ref, width };
+}
+
+function barGrossGold(b: Bar): number {
+  return b.gross_gold != null ? Number(b.gross_gold) : Number(b.volume_gold || 0);
+}
+
+function barHasGrossGold(b: Bar): boolean {
+  return b.gross_gold != null ? Number(b.gross_gold) !== 0 : (Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
 }
 
 function fmtBarTick(iso: string, useTime: boolean): string {
@@ -78,7 +87,7 @@ export function CandlestickChart({
 
   const chart = useMemo(() => {
     if (!bars.length) return null;
-    const hasVolume = bars.some((b) => (Number(b.volume_gold) || 0) > 0);
+    const hasVolume = bars.some(barHasGrossGold);
     const padL = mini ? 4 : 58;
     const padR = mini ? 4 : 14;
     const padT = mini ? 4 : 14;
@@ -102,7 +111,7 @@ export function CandlestickChart({
     const y = (v: number) => padT + ((max - v) / span) * plotH;
     const slot = plotW / bars.length;
     const bodyW = Math.max(2, Math.min(mini ? 5 : 34, slot * 0.62));
-    const maxVol = Math.max(1, ...bars.map((b) => Number(b.volume_gold) || 0));
+    const maxVol = Math.max(1, ...bars.map((b) => Math.abs(barGrossGold(b))));
     const volumeTop = padT + plotH + gap;
     const maxTicks = Math.min(5, Math.max(2, Math.floor(plotH / 60)));
     const ticks = Array.from({ length: maxTicks + 1 }, (_, i) => min + (span * i) / maxTicks);
@@ -177,14 +186,14 @@ export function CandlestickChart({
           const top = chart.y(Math.max(b.open, b.close));
           const bottom = chart.y(Math.min(b.open, b.close));
           const bodyH = Math.max(mini ? 2 : 10, bottom - top);
-          const volH = chart.volumeH ? ((Number(b.volume_gold) || 0) / chart.maxVol) * chart.volumeH : 0;
+          const volH = chart.volumeH ? (Math.abs(barGrossGold(b)) / chart.maxVol) * chart.volumeH : 0;
           return (
             <g key={b.bucket_start} className={`candle ${cls} ${hover === i ? "hovered" : ""}`}>
               {hover === i && !mini && <rect x={chart.padL + chart.slot * i} y={chart.padT} width={chart.slot} height={chart.plotH + chart.gap + chart.volumeH} className="candle-cross" />}
               <line x1={cx} x2={cx} y1={chart.y(b.high)} y2={chart.y(b.low)} className="candle-wick" strokeWidth={mini ? 1 : 1.4} />
               <rect x={cx - chart.bodyW / 2} y={top} width={chart.bodyW} height={bodyH} rx={mini ? 0.5 : 1.2} className="candle-body" />
               {chart.volumeH > 0 && (
-                <rect x={cx - chart.bodyW / 2} y={chart.volumeTop + chart.volumeH - volH} width={chart.bodyW} height={Math.max(0, volH)} className="volume-bar" />
+                <rect x={cx - chart.bodyW / 2} y={chart.volumeTop + chart.volumeH - volH} width={chart.bodyW} height={Math.max(0, volH)} className="volume-bar" style={b.gross_gold != null ? { fill: Number(b.gross_gold) >= 0 ? "#26a69a" : "#ef5350" } : undefined} />
               )}
             </g>
           );
@@ -209,7 +218,7 @@ export function CandlestickChart({
             <span>Máxima</span><b>{fmtNum(hoverBar.high, 2)}</b>
             <span>Mínima</span><b>{fmtNum(hoverBar.low, 2)}</b>
             <span>Fechamento</span><b>{fmtNum(hoverBar.close, 2)}</b>
-            <span>Ouro bruto</span><b>{fmtNum(hoverBar.volume_gold || 0, 0)} gold</b>
+            <span>Ouro bruto</span><b>{(hoverBar.gross_gold != null && Number(hoverBar.gross_gold) > 0 ? "+" : "") + fmtNum(barGrossGold(hoverBar), 0)} gold</b>
             <span>Transações</span><b>{fmtInt(hoverBar.trade_count || 0)}</b>
             {variation != null && <><span>Variação</span><b className={variation >= 0 ? "up" : "down"}>{variation >= 0 ? "+" : ""}{fmtNum(variation, 2)}%</b></>}
           </div>
@@ -225,7 +234,7 @@ export function CandlestickChart({
               <tbody>
                 {bars.map((b) => (
                   <tr key={b.bucket_start}>
-                    <td>{fmtDate(b.bucket_start, true)}</td><td>{fmtNum(b.open, 2)}</td><td>{fmtNum(b.high, 2)}</td><td>{fmtNum(b.low, 2)}</td><td>{fmtNum(b.close, 2)}</td><td>{fmtNum(b.volume_gold || 0, 0)}</td>
+                    <td>{fmtDate(b.bucket_start, true)}</td><td>{fmtNum(b.open, 2)}</td><td>{fmtNum(b.high, 2)}</td><td>{fmtNum(b.low, 2)}</td><td>{fmtNum(b.close, 2)}</td><td>{(b.gross_gold != null && Number(b.gross_gold) > 0 ? "+" : "") + fmtNum(barGrossGold(b), 0)}</td>
                   </tr>
                 ))}
               </tbody>

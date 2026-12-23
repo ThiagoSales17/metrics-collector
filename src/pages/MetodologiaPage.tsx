@@ -65,7 +65,7 @@ export function MetodologiaPage() {
               <li><strong>Loja:</strong> estoque ofertado, unidades em estoque e anúncios ativos; lojas verificadas também usam receita rastreada, unidades e transações dos últimos 30 dias.</li>
             </ul>
             <h3>Candles, ouro bruto e cobertura</h3>
-            <p>Cada barra horária usa <code>open</code> = primeira observação, <code>high/low</code> = máximo/mínimo observados e <code>close</code> = última. Com uma única observação, a barra é plana. O ouro bruto é a soma real de vendas de lojas opt-in no período; sem lojas conectadas, fica zerado e aparece como “—”. Não há interpolação de datas sem coleta, book fictício, candles aleatórios ou média móvel usada como sinal de compra.</p>
+            <p>Cada barra horária usa <code>open</code> = primeira observação, <code>high/low</code> = máximo/mínimo observados e <code>close</code> = última. Com uma única observação, a barra é plana. O ouro bruto mostra a variação líquida do saldo observado em ouro por barra nos ativos macro (Global, Nações, Towns) e a soma real de vendas de lojas opt-in no caso das lojas; sem série/eventos, fica oculto. Não há interpolação de datas sem coleta, book fictício, candles aleatórios ou média móvel usada como sinal de compra.</p>
             <p>No seed histórico, os índices macro têm um ponto por snapshot (semanal). O histórico de cada ativo começa na primeira observação real. Lojas manuais não verificadas só entram na Bolsa com dados declarados e claramente rotulados; a atividade dos índices macro usa apenas lojas verificadas com opt-in específico.</p>
             <Link to="/dashboard" className="text-link">Abrir o terminal <ArrowUpRight size={14} /></Link>
           </section>
@@ -80,7 +80,7 @@ export function MetodologiaPage() {
               <li><strong>Bandas de Bollinger (20, 2):</strong> <code>SMA20 ± 2 × σ_populacional</code> dos últimos 20 fechamentos. Requer 20 barras.</li>
               <li><strong>RSI 14:</strong> <code>100 − 100/(1 + avgGainWilder/avgLossWilder)</code>, com Δ = C_t − C_(t−1). Requer 15 fechamentos.</li>
               <li><strong>MACD (12, 26, 9):</strong> <code>EMA12 − EMA26</code>; sinal = <code>EMA9(MACD)</code>; histograma = <code>MACD − sinal</code>. Requer 34 barras para sinal e histograma.</li>
-              <li><strong>Ouro bruto:</strong> soma de <code>activity_events</code> do tipo <code>ShopSoldItem</code> por bucket, somente de lojas verificadas opt-in. Sem eventos reais, o painel de ouro bruto fica oculto — zero não é estimado.</li>
+              <li><strong>Ouro bruto:</strong> em Global/Nações/Towns é a variação líquida do saldo em ouro por barra (snapshots oficiais); em Lojas é a soma de <code>activity_events</code> do tipo <code>ShopSoldItem</code> por bucket, somente de lojas verificadas opt-in. Sem série/eventos reais, fica oculto — zero não é estimado.</li>
               <li><strong>Volatilidade realizada:</strong> desvio-padrão amostral dos retornos logarítmicos <code>ln(C_t/C_(t−1))</code>; requer no mínimo 10 retornos. Não é anualizada em séries irregulares.</li>
             </ul>
             <h3>Indicadores econômicos</h3>

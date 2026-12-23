@@ -15,6 +15,7 @@ export type ChartBar = {
   high: number;
   low: number;
   close: number;
+  gross_gold?: number | null;
   volume_gold?: number;
   volume_units?: number;
   trade_count?: number;
@@ -54,6 +55,14 @@ const COLORS = {
   bollMid: "#c5cad3",
   bollBand: "#69717e"
 };
+
+function barGrossGold(b: ChartBar): number {
+  return b.gross_gold != null ? Number(b.gross_gold) : Number(b.volume_gold || 0);
+}
+
+function barHasGrossGold(b: ChartBar): boolean {
+  return b.gross_gold != null ? Number(b.gross_gold) !== 0 : (Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
+}
 
 function toTime(ts: string): UTCTimestamp {
   return Math.floor(Date.parse(ts) / 1000) as UTCTimestamp;
@@ -117,7 +126,7 @@ export function MarketChart({
   const macdRef = useRef<HTMLDivElement | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
-  const hasVolume = useMemo(() => overlays.volume && Boolean(indicators?.volume?.available) && bars.some((b) => (b.volume_gold || 0) > 0), [bars, indicators, overlays.volume]);
+  const hasVolume = useMemo(() => overlays.volume && Boolean(indicators?.volume?.available) && bars.some(barHasGrossGold), [bars, indicators, overlays.volume]);
   const rsiPoints = useMemo(() => overlays.rsi && indicators?.rsi?.available ? indicators.rsi.points : [], [indicators, overlays.rsi]);
   const macdPoints = useMemo(() => overlays.macd && indicators?.macd?.available ? indicators.macd.points : [], [indicators, overlays.macd]);
   const showRsi = rsiPoints.length > 0;
@@ -176,11 +185,13 @@ export function MarketChart({
         lastValueVisible: false,
         priceLineVisible: false
       });
-      volumeSeries.setData(bars.map((b) => ({
-        time: toTime(b.bucket_start),
-        value: Number(b.volume_gold || 0),
-        color: b.close >= b.open ? "rgba(38,166,154,0.55)" : "rgba(239,83,80,0.55)"
-      })));
+      volumeSeries.setData(bars.map((b) => {
+        const gross = barGrossGold(b);
+        const color = b.gross_gold != null
+          ? (gross >= 0 ? "rgba(38,166,154,0.55)" : "rgba(239,83,80,0.55)")
+          : (b.close >= b.open ? "rgba(38,166,154,0.55)" : "rgba(239,83,80,0.55)");
+        return { time: toTime(b.bucket_start), value: Math.abs(gross), color };
+      }));
       volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     }
 
@@ -305,7 +316,9 @@ export function MarketChart({
               <span>m <b>{activeBar.low.toFixed(2)}</b></span>
               <span>F <b>{activeBar.close.toFixed(2)}</b></span>
               {variation != null && <span className={variation >= 0 ? "up" : "down"}>{(variation >= 0 ? "+" : "") + variation.toFixed(2)}%</span>}
-              {hasVolume && <span>Ouro bruto <b>{Number(activeBar.volume_gold || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} gold</b></span>}
+              {hasVolume && (
+                <span>Ouro bruto <b>{(activeBar.gross_gold != null && Number(activeBar.gross_gold) > 0 ? "+" : "") + barGrossGold(activeBar).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} gold</b></span>
+              )}
               <span className="tv-legend-obs">{activeBar.observation_count || 1} obs.</span>
             </>
           )}
