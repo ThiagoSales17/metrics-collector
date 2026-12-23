@@ -59,6 +59,7 @@ export function BolsaPage() {
   const [scope, setScope] = useState(initialScope);
   const [chartPeriod, setChartPeriod] = useState("intraday");
   const [etgChart, setEtgChart] = useState<any>(null);
+  const [tablePeriod, setTablePeriod] = useState("24h");
   const [sort, setSort] = useState("change");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -70,7 +71,7 @@ export function BolsaPage() {
     if (!quiet) setLoading(true);
     if (!quiet) setError(null);
     try {
-      const params = new URLSearchParams({ scope, period: "all", sort, page: String(page), perPage: "24" });
+      const params = new URLSearchParams({ scope, period: tablePeriod, sort, page: String(page), perPage: "24" });
       if (q.trim()) params.set("q", q.trim());
       setData(await api(`/api/bolsa/overview?${params}`));
     } catch (e) { if (!quiet) setError(e instanceof Error ? e.message : "Erro"); }
@@ -80,7 +81,7 @@ export function BolsaPage() {
     try { setEtgChart(await api(`/api/bolsa/assets/ETG?period=${chartPeriod}`)); }
     catch (e) { if (!quiet) setError(e instanceof Error ? e.message : "Erro"); }
   };
-  useEffect(() => { load(); }, [scope, sort, page]);
+  useEffect(() => { load(); }, [scope, tablePeriod, sort, page]);
   useEffect(() => { loadEtg(); }, [chartPeriod]);
   useAutoRefresh(() => { load(true); loadEtg(true); });
   useEffect(() => { const t = setTimeout(() => { setPage(1); load(); }, 350); return () => clearTimeout(t); }, [q]);
@@ -216,6 +217,9 @@ export function BolsaPage() {
             <Search size={15} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar ticker ou nome…" aria-label="Buscar ativo" />
           </label>
+          <select className="select" value={tablePeriod} onChange={(e) => { setTablePeriod(e.target.value); setPage(1); }} aria-label="Período da tabela" title="Período usado na variação do índice e no ouro bruto da tabela">
+            {periods.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
           <select className="select" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} aria-label="Ordenar ativos">
             <option value="change">Maior variação</option>
             <option value="level">Maior nível</option>
@@ -233,7 +237,7 @@ export function BolsaPage() {
         <SectionHead
           kicker="Board de ativos"
           title={scope === "shop" ? "Lojas na Bolsa" : scope === "global" ? "Índice Global" : "Ativos por escopo"}
-          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · Variação = nível do índice (pontos) da primeira até a última observação disponível no período (~24h de observações cruas) · Ouro bruto = variação líquida do saldo em ouro · bases pequenas podem ter variações extremas`}
+          description={`${data?.total ?? 0} ativo${data?.total === 1 ? "" : "s"} · período selecionado: ${periods.find((p) => p.key === tablePeriod)?.label || tablePeriod} · Variação = nível do índice (pontos) da primeira até a última observação do período · Ouro bruto = variação líquida do saldo em ouro no período · bases pequenas podem ter variações extremas`}
         />
         {loading && data && <div className="inline-loading"><span className="spinner" /> Atualizando board…</div>}
         {!loading && data?.items?.length === 0 && (
@@ -250,7 +254,7 @@ export function BolsaPage() {
               <table className="data-table board-table">
                 <thead>
                   <tr>
-                    <th>Ticker</th><th>Ativo</th><th>Tipo</th><th className="num">Nível</th><th className="num" title="Variação percentual do nível do índice (em pontos) entre a primeira e a última observação disponível no período">Variação</th><th className="num" title="Variação líquida do saldo em ouro no período (ativos macro) ou vendas reais rastreadas (lojas)">Ouro bruto</th><th>Cobertura</th><th aria-label="Watchlist" />
+                    <th>Ticker</th><th>Ativo</th><th>Tipo</th><th className="num">Nível</th><th className="num" title="Variação percentual do nível do índice (em pontos) entre a primeira e a última observação do período selecionado">Variação</th><th className="num" title="Variação líquida do saldo em ouro no período (ativos macro) ou vendas reais rastreadas (lojas)">Ouro bruto</th><th>Cobertura</th><th aria-label="Watchlist" />
                   </tr>
                 </thead>
                 <tbody>

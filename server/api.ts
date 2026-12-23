@@ -242,14 +242,17 @@ function bolsaOverview(url: URL, user: User | null) {
     }
   }
   // Carrega as barras de todos os ativos do escopo em uma única consulta (evita 2 queries por ativo).
-  const barsByAsset = new Map<number, any[]>();
+  const barsByAsset = new Map<number, { h: any[]; d: any[] }>();
   if (ids.length) {
     const barRows = db.query(
-      `SELECT asset_id, bucket_start, volume_gold, no_new_data, trade_count FROM market_bars WHERE interval = '1h' AND asset_id IN (${ids.map(() => "?").join(",")}) ORDER BY asset_id ASC, bucket_start ASC`
+      `SELECT asset_id, interval, bucket_start, open, close, volume_gold, no_new_data, trade_count
+       FROM market_bars WHERE interval IN ('1h', '1D') AND asset_id IN (${ids.map(() => "?").join(",")})
+       ORDER BY asset_id ASC, interval ASC, bucket_start ASC`
     ).all(...ids) as any[];
     for (const b of barRows) {
-      if (!barsByAsset.has(b.asset_id)) barsByAsset.set(b.asset_id, []);
-      barsByAsset.get(b.asset_id)!.push(b);
+      if (!barsByAsset.has(b.asset_id)) barsByAsset.set(b.asset_id, { h: [], d: [] });
+      const entry = barsByAsset.get(b.asset_id)!;
+      if (b.interval === "1D") entry.d.push(b); else entry.h.push(b);
     }
   }
   const watchSet = new Set<string>();
@@ -308,14 +311,36 @@ function bolsaOverview(url: URL, user: User | null) {
     const latest = obs[obs.length - 1] || null;
     if (!latest) return null;
     const anchorMs = new Date(latest.ts).getTime();
-    const cutoff = p ? anchorMs - p.ms : -Infinity;
-    const inRange = obs.filter((o) => new Date(o.ts).getTime() >= cutoff);
-    const first = inRange[0] || latest;
-    const prev = inRange.length > 1 ? inRange[0] : obs[obs.length - 2] || latest;
-    const changePct = prev && prev.level > 0 ? ((latest.level / prev.level) - 1) * 100 : 0;
-    const coverage = JSON.parse(a.latest_coverage_json || "{}");
-    const assetBars = barsByAsset.get(a.id) || [];
+    const entry = barsByAsset.get(a.id) || { h: [], d: [] };
+    const assetBars = entry.h;
     const lastBar = assetBars.length ? assetBars[assetBars.length - 1] : null;
+    // Variação do índice = nível mais recente vs primeira observação/barra disponível no período selecionado.
+    let baseLevel: number | null = null;
+    let baseTs: string | null = null;
+    if (period === "intraday") {
+      const d = new Date(latest.ts);
+      const dayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      const dayObs = obs.filter((o) => Date.parse(o.ts) >= dayStart);
+      baseLevel = dayObs.length ? Number(dayObs[0].level) : Number(latest.level);
+      baseTs = dayObs.length ? dayObs[0].ts : latest.ts;
+    } else if (period === "24h") {
+      const cutoff = anchorMs - 24 * 3_600_000;
+      const inRange = obs.filter((o) => Date.parse(o.ts) >= cutoff);
+      baseLevel = inRange.length ? Number(inRange[0].level) : (obs[0] ? Number(obs[0].level) : Number(latest.level));
+      baseTs = inRange.length ? inRange[0].ts : (obs[0]?.ts ?? latest.ts);
+    } else if (period === "7d") {
+      const cutoff = anchorMs - 7 * 86_400_000;
+      const bars = entry.h.filter((b) => Date.parse(b.bucket_start) >= cutoff);
+      baseLevel = bars.length ? Number(bars[0].open) : (obs[0] ? Number(obs[0].level) : Number(latest.level));
+      baseTs = bars.length ? bars[0].bucket_start : (obs[0]?.ts ?? latest.ts);
+    } else {
+      const cutoff = p ? anchorMs - p.ms : -Infinity;
+      const bars = entry.d.filter((b) => Date.parse(b.bucket_start) >= cutoff);
+      baseLevel = bars.length ? Number(bars[0].open) : (entry.h[0] ? Number(entry.h[0].open) : (obs[0] ? Number(obs[0].level) : Number(latest.level)));
+      baseTs = bars.length ? bars[0].bucket_start : (entry.h[0]?.bucket_start ?? obs[0]?.ts ?? latest.ts);
+    }
+    const changePct = baseLevel && baseLevel > 0 ? ((Number(latest.level) / baseLevel) - 1) * 100 : 0;
+    const coverage = JSON.parse(a.latest_coverage_json || "{}");
     const volumeCutoff = anchorMs - (p?.ms ?? 30 * 86400_000);
     let volumeGold = 0;
     let trades = 0;
@@ -357,7 +382,7 @@ function bolsaOverview(url: URL, user: User | null) {
       level: latest.level,
       ts: latest.ts,
       changePct: Math.round(changePct * 100) / 100,
-      changeFrom: prev?.ts ?? latest.ts,
+      changeFrom: baseTs ?? latest.ts,
       coverage,
       nComponents: latest.n_components,
       volumeGold,
