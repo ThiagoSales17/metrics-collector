@@ -226,7 +226,7 @@ export function computeAssetIndicators(bars: BarLike[]) {
   const volumeBars = bars.filter((b) => Number(b.volume_gold || 0) > 0 || Number(b.trade_count || 0) > 0);
   const volume = {
     id: "volume",
-    label: "Volume",
+    label: "Ouro bruto",
     available: volumeBars.length > 0,
     minRequired: 1,
     observationsUsed: bars.length,

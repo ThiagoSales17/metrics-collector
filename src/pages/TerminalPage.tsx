@@ -103,7 +103,7 @@ const TERMINAL_EN: Record<string, string> = {
   "Economia": "Economy",
   "Panorama macro": "Macro panorama",
   "Dados brutos": "Raw data",
-  "Volume": "Volume",
+  "Ouro bruto": "Gross gold",
   "Transações": "Trades",
   "Obs.": "Obs.",
   "Sem barras para este período.": "No bars for this period.",
@@ -160,7 +160,8 @@ export function TerminalPage() {
     const gap = /^(\d+) lacuna/.exec(w);
     if (gap) return `${gap[1]} time gap(s) between observations: candles only show buckets with real data.`;
     if (w.startsWith("Período histórico servido")) return "Historical period served from persisted aggregated bars; raw detail covers the last 24h.";
-    if (w.startsWith("Volume oculto")) return "Volume hidden: no real sales from verified opt-in shops in this period.";
+    if (w.startsWith("Ouro bruto oculto")) return "Gross gold hidden: no real sales from verified opt-in shops in this period.";
+    if (w.startsWith("Volume oculto")) return "Gross gold hidden: no real sales from verified opt-in shops in this period.";
     if (w.startsWith("Índice sintético")) return "Synthetic index in points (base 100); not a stock or gold quote.";
     return w;
   };
@@ -380,7 +381,7 @@ export function TerminalPage() {
             ["bollinger", "Bollinger", "Bollinger 20, 2"],
             ["rsi", "RSI 14", "RSI 14"],
             ["macd", "MACD", "MACD 12, 26, 9"],
-            ["volume", "Volume", "Volume"]
+            ["volume", "Ouro bruto", "Ouro bruto"]
           ] as const).map(([key, label, full]) => {
             const ind = getIndicator(indicators, key);
             const ok = Boolean(ind?.available);
@@ -570,7 +571,7 @@ export function TerminalPage() {
             {data.bars?.length ? (
               <div className="tv-table-wrap">
                 <table className="tv-table">
-                  <thead><tr><th>Bucket (UTC)</th><th className="num">Open</th><th className="num">High</th><th className="num">Low</th><th className="num">Close</th><th className="num">{T("Volume")}</th><th className="num">{T("Transações")}</th><th className="num">{T("Obs.")}</th></tr></thead>
+                  <thead><tr><th>Bucket (UTC)</th><th className="num">Open</th><th className="num">High</th><th className="num">Low</th><th className="num">Close</th><th className="num">{T("Ouro bruto")}</th><th className="num">{T("Transações")}</th><th className="num">{T("Obs.")}</th></tr></thead>
                   <tbody>
                     {data.bars.slice().reverse().map((b: any) => (
                       <tr key={b.bucket_start}>

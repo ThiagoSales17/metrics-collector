@@ -196,7 +196,7 @@ export function IndicatorAvailabilityPanel({ indicators, metadata }: { indicator
         <div><strong>Bollinger(20, 2)</strong><code>SMA20 ± 2 × σ_populacional(20)</code><small>{en ? "Requires 20 closes." : "Requer 20 fechamentos."}</small></div>
         <div><strong>RSI(14)</strong><code>100 − 100/(1 + avgGainWilder/avgLossWilder)</code><small>{en ? "Requires 15 closes." : "Requer 15 fechamentos."}</small></div>
         <div><strong>MACD(12, 26, 9)</strong><code>EMA12 − EMA26; sinal = EMA9(MACD); hist = MACD − sinal</code><small>{en ? "Requires 34 bars for signal/histogram." : "Requer 34 barras para sinal/histograma."}</small></div>
-        <div><strong>Volume</strong><code>Σ activity_events (ShopSoldItem).total por bucket</code><small>{en ? "Verified opt-in shops only; zero is not estimated." : "Somente lojas verificadas opt-in; zero não é estimado."}</small></div>
+        <div><strong>Ouro bruto</strong><code>Σ activity_events (ShopSoldItem).total por bucket</code><small>{en ? "Verified opt-in shops only; zero is not estimated." : "Somente lojas verificadas opt-in; zero não é estimado."}</small></div>
       </div>
     </section>
   );

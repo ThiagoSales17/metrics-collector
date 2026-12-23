@@ -198,7 +198,7 @@ export function CandlestickChart({
           />
         )}
         {!mini && chart.volumeH > 0 && (
-          <text x={chart.padL - 8} y={chart.volumeTop + 10} textAnchor="end" className="chart-axis">vol.</text>
+          <text x={chart.padL - 8} y={chart.volumeTop + 10} textAnchor="end" className="chart-axis">ouro bruto</text>
         )}
       </svg>
       {!mini && hoverBar && (
@@ -209,7 +209,7 @@ export function CandlestickChart({
             <span>Máxima</span><b>{fmtNum(hoverBar.high, 2)}</b>
             <span>Mínima</span><b>{fmtNum(hoverBar.low, 2)}</b>
             <span>Fechamento</span><b>{fmtNum(hoverBar.close, 2)}</b>
-            <span>Volume</span><b>{fmtNum(hoverBar.volume_gold || 0, 0)} gold</b>
+            <span>Ouro bruto</span><b>{fmtNum(hoverBar.volume_gold || 0, 0)} gold</b>
             <span>Transações</span><b>{fmtInt(hoverBar.trade_count || 0)}</b>
             {variation != null && <><span>Variação</span><b className={variation >= 0 ? "up" : "down"}>{variation >= 0 ? "+" : ""}{fmtNum(variation, 2)}%</b></>}
           </div>
@@ -221,7 +221,7 @@ export function CandlestickChart({
           <summary>Ver dados do gráfico em tabela</summary>
           <div className="table-scroll">
             <table className="data-table compact">
-              <thead><tr><th>Data</th><th>Abertura</th><th>Máxima</th><th>Mínima</th><th>Fechamento</th><th>Volume (gold)</th></tr></thead>
+              <thead><tr><th>Data</th><th>Abertura</th><th>Máxima</th><th>Mínima</th><th>Fechamento</th><th>Ouro bruto (gold)</th></tr></thead>
               <tbody>
                 {bars.map((b) => (
                   <tr key={b.bucket_start}>

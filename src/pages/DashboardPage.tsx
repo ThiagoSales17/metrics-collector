@@ -263,7 +263,7 @@ export function DashboardPage() {
               <span className="eyebrow light">Bolsa de índices · candles OHLC</span>
               <h2>O mercado em<br /><em>velas japonesas.</em></h2>
               <p>
-                Global, Nações, Towns e Lojas registradas. Cada candle usa observações reais; volume é a soma das vendas rastreadas. Sem book fictício e sem candles inventados.
+                Global, Nações, Towns e Lojas registradas. Cada candle usa observações reais; o ouro bruto é a soma das vendas rastreadas. Sem book fictício e sem candles inventados.
               </p>
               <div className="bolsa-teaser-actions">
                 <Link to="/dashboard/bolsa" className="btn btn-light">Abrir dashboard da Bolsa <ArrowUpRight size={16} /></Link>

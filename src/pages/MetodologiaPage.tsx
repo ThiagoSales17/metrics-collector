@@ -64,8 +64,8 @@ export function MetodologiaPage() {
               <li><strong>Nação e Town:</strong> cofre institucional, população e território; atividade/oferta das lojas verificadas opt-in da região quando há cobertura.</li>
               <li><strong>Loja:</strong> estoque ofertado, unidades em estoque e anúncios ativos; lojas verificadas também usam receita rastreada, unidades e transações dos últimos 30 dias.</li>
             </ul>
-            <h3>Candles, volume e cobertura</h3>
-            <p>Cada barra horária usa <code>open</code> = primeira observação, <code>high/low</code> = máximo/mínimo observados e <code>close</code> = última. Com uma única observação, a barra é plana. O volume é a soma real de vendas de lojas opt-in no período; sem lojas conectadas, fica zerado e aparece como “—”. Não há interpolação de datas sem coleta, book fictício, candles aleatórios ou média móvel usada como sinal de compra.</p>
+            <h3>Candles, ouro bruto e cobertura</h3>
+            <p>Cada barra horária usa <code>open</code> = primeira observação, <code>high/low</code> = máximo/mínimo observados e <code>close</code> = última. Com uma única observação, a barra é plana. O ouro bruto é a soma real de vendas de lojas opt-in no período; sem lojas conectadas, fica zerado e aparece como “—”. Não há interpolação de datas sem coleta, book fictício, candles aleatórios ou média móvel usada como sinal de compra.</p>
             <p>No seed histórico, os índices macro têm um ponto por snapshot (semanal). O histórico de cada ativo começa na primeira observação real. Lojas manuais não verificadas só entram na Bolsa com dados declarados e claramente rotulados; a atividade dos índices macro usa apenas lojas verificadas com opt-in específico.</p>
             <Link to="/dashboard" className="text-link">Abrir o terminal <ArrowUpRight size={14} /></Link>
           </section>
@@ -80,7 +80,7 @@ export function MetodologiaPage() {
               <li><strong>Bandas de Bollinger (20, 2):</strong> <code>SMA20 ± 2 × σ_populacional</code> dos últimos 20 fechamentos. Requer 20 barras.</li>
               <li><strong>RSI 14:</strong> <code>100 − 100/(1 + avgGainWilder/avgLossWilder)</code>, com Δ = C_t − C_(t−1). Requer 15 fechamentos.</li>
               <li><strong>MACD (12, 26, 9):</strong> <code>EMA12 − EMA26</code>; sinal = <code>EMA9(MACD)</code>; histograma = <code>MACD − sinal</code>. Requer 34 barras para sinal e histograma.</li>
-              <li><strong>Volume:</strong> soma de <code>activity_events</code> do tipo <code>ShopSoldItem</code> por bucket, somente de lojas verificadas opt-in. Sem eventos reais, o painel de volume fica oculto — zero não é estimado.</li>
+              <li><strong>Ouro bruto:</strong> soma de <code>activity_events</code> do tipo <code>ShopSoldItem</code> por bucket, somente de lojas verificadas opt-in. Sem eventos reais, o painel de ouro bruto fica oculto — zero não é estimado.</li>
               <li><strong>Volatilidade realizada:</strong> desvio-padrão amostral dos retornos logarítmicos <code>ln(C_t/C_(t−1))</code>; requer no mínimo 10 retornos. Não é anualizada em séries irregulares.</li>
             </ul>
             <h3>Indicadores econômicos</h3>
@@ -89,10 +89,10 @@ export function MetodologiaPage() {
               <li><strong>HHI e CR4:</strong> <code>HHI = Σ(share_i²) × 10.000</code> e <code>CR4 = soma das 4 maiores participações</code>, calculados sobre saldos observados de Nações/Towns ou estoque/receita de lojas opt-in.</li>
               <li><strong>Dispersão de preços entre lojas:</strong> por item, mediana, p25/p75, IQR e coeficiente de variação dos preços unitários anunciados por lojas publicadas; requer amostra mínima de lojas.</li>
               <li><strong>Índice de preços e inflação/deflação observada:</strong> índice encadeado de Jevons sobre itens pareados entre dias consecutivos: <code>I_t = I_(t−1) × exp(mean(ln(p_i,t / p_i,t−1)))</code>. Exige ≥10 itens pareados e ≥3 lojas por período. O histórico é gravado em <code>item_price_observations</code> a cada sincronização; sem histórico suficiente, o indicador permanece indisponível.</li>
-              <li><strong>Preços anunciados ≠ transações:</strong> anúncios de lojas não são vendas realizadas. Apenas eventos SSE <code>ShopSoldItem</code> alimentam volume e receita transacionada.</li>
+              <li><strong>Preços anunciados ≠ transações:</strong> anúncios de lojas não são vendas realizadas. Apenas eventos SSE <code>ShopSoldItem</code> alimentam o ouro bruto e a receita transacionada.</li>
             </ul>
             <h3>Situação atual dos dados</h3>
-            <p>O seed histórico possui 15 observações intradiárias reais do ETG em 09–10/10/2026 (7 barras horárias) e 4 snapshots semanais. O range Intradiário usa o dia UTC mais recente com observações reais, atualizado a cada ~5 min pela coleta ao vivo; o histórico de 09–10/10 continua disponível no range Tudo. Indicadores seguem limitados pelo histórico mínimo de barras da série selecionada. Sem lojas/eventos registrados, volume e inflação aparecem como indisponíveis.</p>
+            <p>O seed histórico possui 15 observações intradiárias reais do ETG em 09–10/10/2026 (7 barras horárias) e 4 snapshots semanais. O range Intradiário usa o dia UTC mais recente com observações reais, atualizado a cada ~5 min pela coleta ao vivo; o histórico de 09–10/10 continua disponível no range Tudo. Indicadores seguem limitados pelo histórico mínimo de barras da série selecionada. Sem lojas/eventos registrados, ouro bruto e inflação aparecem como indisponíveis.</p>
             <Link to="/dashboard" className="text-link">Abrir terminal <ArrowUpRight size={14} /></Link>
           </section>
 

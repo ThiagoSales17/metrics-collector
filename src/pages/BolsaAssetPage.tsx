@@ -113,7 +113,7 @@ export function BolsaAssetPage() {
           </div>
           <CandlestickChart bars={data.bars} height={390} emptyLabel="Sem barras para este período." />
           <div className="chart-foot light">
-            <span>Volume = vendas reais de lojas opt-in no bucket. Sem lojas conectadas, volume fica zerado — não estimamos.</span>
+            <span>Ouro bruto = vendas reais de lojas opt-in no bucket. Sem lojas conectadas, o ouro bruto fica zerado — não estimamos.</span>
           </div>
         </section>
 

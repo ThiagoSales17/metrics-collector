@@ -109,7 +109,7 @@ export function BolsaPage() {
         <div>
           <span className="eyebrow"><TrendingUp size={14} /> Bolsa de índices · dashboard</span>
           <h1>Dashboard da <em>Bolsa</em></h1>
-          <p className="page-lede">Global, Nações, Towns e Lojas registradas em um só pregão. Candles OHLC calculados com observações reais; volume é a soma das vendas rastreadas — sem candles inventados e sem book fictício.</p>
+          <p className="page-lede">Global, Nações, Towns e Lojas registradas em um só pregão. Candles OHLC calculados com observações reais; o ouro bruto é a soma das vendas rastreadas — sem candles inventados e sem book fictício.</p>
         </div>
         <div className="disclaimer-box">
           <Info size={16} />
@@ -137,7 +137,7 @@ export function BolsaPage() {
         <div className="dash-kpi white">
           <span className="dash-kpi-label">Ativos rastreados</span>
           <strong className="dash-kpi-value">{data?.total ?? 0}</strong>
-          <small>{counts.nation || 0} nações · {counts.town || 0} towns · {counts.shop || 0} lojas · volume {fmtCompact(data?.totalVolume || 0)} gold</small>
+          <small>{counts.nation || 0} nações · {counts.town || 0} towns · {counts.shop || 0} lojas · ouro bruto {fmtCompact(data?.totalVolume || 0)} gold</small>
         </div>
       </section>
 
@@ -220,7 +220,7 @@ export function BolsaPage() {
             <option value="change">Maior variação</option>
             <option value="level">Maior nível</option>
             <option value="size">Maior população</option>
-            <option value="volume">Maior volume</option>
+            <option value="volume">Maior ouro bruto</option>
             <option value="name">Nome A–Z</option>
           </select>
         </div>
@@ -250,7 +250,7 @@ export function BolsaPage() {
               <table className="data-table board-table">
                 <thead>
                   <tr>
-                    <th>Ticker</th><th>Ativo</th><th>Tipo</th><th className="num">Nível</th><th className="num">Variação</th><th className="num">Volume</th><th>Cobertura</th><th aria-label="Watchlist" />
+                    <th>Ticker</th><th>Ativo</th><th>Tipo</th><th className="num">Nível</th><th className="num">Variação</th><th className="num">Ouro bruto</th><th>Cobertura</th><th aria-label="Watchlist" />
                   </tr>
                 </thead>
                 <tbody>

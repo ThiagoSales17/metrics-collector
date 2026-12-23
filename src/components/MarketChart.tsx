@@ -134,7 +134,7 @@ export function MarketChart({
       if (found?.available) labels.push(`EMA ${p}`);
     }
     if (overlays.bollinger && indicators?.bollinger?.available) labels.push("Bollinger 20,2");
-    if (hasVolume) labels.push("Volume");
+    if (hasVolume) labels.push("Ouro bruto");
     if (showRsi) labels.push("RSI 14");
     if (showMacd) labels.push("MACD 12,26,9");
     return labels;
@@ -305,7 +305,7 @@ export function MarketChart({
               <span>m <b>{activeBar.low.toFixed(2)}</b></span>
               <span>F <b>{activeBar.close.toFixed(2)}</b></span>
               {variation != null && <span className={variation >= 0 ? "up" : "down"}>{(variation >= 0 ? "+" : "") + variation.toFixed(2)}%</span>}
-              {hasVolume && <span>Vol <b>{Number(activeBar.volume_gold || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} gold</b></span>}
+              {hasVolume && <span>Ouro bruto <b>{Number(activeBar.volume_gold || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} gold</b></span>}
               <span className="tv-legend-obs">{activeBar.observation_count || 1} obs.</span>
             </>
           )}

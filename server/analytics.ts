@@ -565,7 +565,7 @@ export function getAssetAnalytics(tickerInput: string, timeframeInput: string | 
       warnings: [
         built.metadata.gapCount > 0 ? `${built.metadata.gapCount} lacuna(s) temporal(is) entre observações: os candles mostram apenas buckets com dados reais.` : null,
         storedUsed ? "Período histórico servido a partir de barras agregadas persistidas; o detalhe cru cobre as últimas 24h." : null,
-        !hasRealVolume ? "Volume oculto: não há vendas reais de lojas verificadas opt-in neste período." : null,
+        !hasRealVolume ? "Ouro bruto oculto: não há vendas reais de lojas verificadas opt-in neste período." : null,
         asset.kind !== "shop" ? "Índice sintético em pontos (base 100); não é ação nem cotação em gold." : null
       ].filter(Boolean)
     }

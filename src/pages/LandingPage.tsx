@@ -214,7 +214,7 @@ export function LandingPage() {
                 <h3>{c.sideTerminalChartsTitle}</h3>
                 <p>{c.sideTerminalChartsText}</p>
                 <div className="wise-side-tags">
-                  <span>SMA</span><span>EMA</span><span>Bollinger</span><span>RSI 14</span><span>MACD</span><span>Volume</span>
+                  <span>SMA</span><span>EMA</span><span>Bollinger</span><span>RSI 14</span><span>MACD</span><span>Ouro bruto</span>
                 </div>
               </div>
               <div className="wise-side-card">
