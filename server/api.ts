@@ -262,8 +262,10 @@ function bolsaOverview(url: URL, user: User | null) {
   }
   const p = parsePeriod(period);
   // Ouro bruto dos ativos macro = variação líquida do saldo em ouro entre a referência do período e o snapshot mais recente.
-  const macroLatest = new Map<string, number>();
-  const macroRef = new Map<string, number>();
+  const nationLatest = new Map<string, number>();
+  const nationRef = new Map<string, number>();
+  const townLatest = new Map<string, number>();
+  const townRef = new Map<string, number>();
   let globalGoldChange: number | null = null;
   {
     const snaps = db.query("SELECT id, collected_at, source, metrics_json FROM snapshots ORDER BY collected_at DESC").all() as any[];
@@ -271,15 +273,19 @@ function bolsaOverview(url: URL, user: User | null) {
       const latestSnap = snaps[0];
       const latestMs = Date.parse(latestSnap.collected_at);
       const sameSource = snaps.filter((x) => x.id !== latestSnap.id && x.source === latestSnap.source);
-      let ref: any = null;
-      if (period === "all") {
-        ref = sameSource.length ? sameSource[sameSource.length - 1] : null;
-      } else {
+      const pickRef = (pool: any[]) => {
+        if (!pool.length) return null;
+        if (period === "all") return pool[pool.length - 1];
         const targetMs = period === "intraday"
           ? (() => { const d = new Date(latestMs); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); })()
           : latestMs - (p?.ms ?? 30 * 86400_000);
-        ref = sameSource.find((x) => Date.parse(x.collected_at) <= targetMs) || sameSource[sameSource.length - 1] || null;
-      }
+        return pool.find((x) => Date.parse(x.collected_at) <= targetMs) || pool[pool.length - 1] || null;
+      };
+      const ref = pickRef(sameSource);
+      const nationSnapIds = kinds.includes("nation")
+        ? new Set((db.query("SELECT DISTINCT snapshot_id FROM nations").all() as any[]).map((r) => Number(r.snapshot_id)))
+        : new Set<number>();
+      const nationRefSnap = kinds.includes("nation") ? pickRef(sameSource.filter((x) => nationSnapIds.has(Number(x.id)))) : null;
       const totalOf = (snap: any) => {
         let m: any = {};
         try { m = JSON.parse(snap?.metrics_json || "{}"); } catch {}
@@ -289,19 +295,19 @@ function bolsaOverview(url: URL, user: User | null) {
       if (ref) {
         const lt = totalOf(latestSnap), rt = totalOf(ref);
         if (lt != null && rt != null) globalGoldChange = Math.round((lt - rt) * 100) / 100;
-        if (kinds.includes("nation")) {
-          const rows = db.query("SELECT snapshot_id, name, balance FROM nations WHERE snapshot_id IN (?, ?)").all(latestSnap.id, ref.id) as any[];
-          for (const r of rows) {
-            const map = Number(r.snapshot_id) === Number(latestSnap.id) ? macroLatest : macroRef;
-            map.set(String(r.name), Number(r.balance) || 0);
-          }
-        }
         if (kinds.includes("town")) {
           const rows = db.query("SELECT snapshot_id, name, balance FROM towns WHERE snapshot_id IN (?, ?)").all(latestSnap.id, ref.id) as any[];
           for (const r of rows) {
-            const map = Number(r.snapshot_id) === Number(latestSnap.id) ? macroLatest : macroRef;
+            const map = Number(r.snapshot_id) === Number(latestSnap.id) ? townLatest : townRef;
             map.set(String(r.name), Number(r.balance) || 0);
           }
+        }
+      }
+      if (nationRefSnap) {
+        const rows = db.query("SELECT snapshot_id, name, balance FROM nations WHERE snapshot_id IN (?, ?)").all(latestSnap.id, nationRefSnap.id) as any[];
+        for (const r of rows) {
+          const map = Number(r.snapshot_id) === Number(latestSnap.id) ? nationLatest : nationRef;
+          map.set(String(r.name), Number(r.balance) || 0);
         }
       }
     }
@@ -356,8 +362,10 @@ function bolsaOverview(url: URL, user: User | null) {
       grossGoldChange = globalGoldChange;
       volumeGold = grossGoldChange ?? 0;
     } else {
-      const latestBal = macroLatest.get(String(a.display_name));
-      const refBal = macroRef.get(String(a.display_name));
+      const latestMap = a.kind === "nation" ? nationLatest : townLatest;
+      const refMap = a.kind === "nation" ? nationRef : townRef;
+      const latestBal = latestMap.get(String(a.display_name));
+      const refBal = refMap.get(String(a.display_name));
       grossGoldChange = latestBal != null && refBal != null ? Math.round((latestBal - refBal) * 100) / 100 : null;
       if (grossGoldChange == null && a.kind === "town" && period === "all") {
         try {

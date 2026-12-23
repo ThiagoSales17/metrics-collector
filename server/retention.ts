@@ -72,6 +72,26 @@ export function runRetention(nowMs = Date.now()): RetentionResult {
     deletedSnapshots += db.query(`DELETE FROM snapshots WHERE id IN (${ph})`).run(...chunk).changes;
   }
 
+  // Nations: mantém 1 snapshot por hora nas últimas 24h (+ o mais recente) + snapshots antigos já downsampleados.
+  // O ouro bruto recente das nações usa market_observations.gold_balance (5 min), então não precisa das 247 versões completas.
+  const recentCut = nowMs - 24 * 3_600_000;
+  const recent = snaps.filter((s) => {
+    const t = Date.parse(s.collected_at);
+    return Number.isFinite(t) && t >= recentCut && !toDelete.includes(s.id);
+  });
+  if (recent.length > 1) {
+    const keepHour = new Map<string, number>();
+    for (const s of recent) keepHour.set(s.collected_at.slice(0, 13), s.id); // fica o mais recente de cada hora UTC
+    const keepIds = new Set<number>(keepHour.values());
+    keepIds.add(recent[recent.length - 1].id); // garante o snapshot mais recente
+    const dropIds = recent.filter((s) => !keepIds.has(s.id)).map((s) => s.id);
+    for (let i = 0; i < dropIds.length; i += 50) {
+      const chunk = dropIds.slice(i, i + 50);
+      const ph = chunk.map(() => "?").join(",");
+      db.query(`DELETE FROM nations WHERE snapshot_id IN (${ph})`).run(...chunk);
+    }
+  }
+
   const bar1hCutoff = new Date(nowMs - 7 * 86_400_000).toISOString();
   const bar1dCutoff = new Date(nowMs - 180 * 86_400_000).toISOString();
   const deletedBars1h = db.query("DELETE FROM market_bars WHERE interval = '1h' AND bucket_start < ?").run(bar1hCutoff).changes;

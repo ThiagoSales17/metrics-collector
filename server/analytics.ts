@@ -543,6 +543,24 @@ function goldBalanceSeries(asset: AssetRow): GoldPoint[] {
          WHERE x.name = ?
          ORDER BY s.collected_at ASC`
       ).all(asset.display_name) as any[];
+  if (asset.kind === "nation") {
+    // Nations antigas: snapshots downsampleados (1/h, 1/d, 1/semana); últimas 24h: gold_balance das observações (5 min).
+    const map = new Map<number, number>();
+    for (const r of rows) {
+      const t = Date.parse(r.ts);
+      const v = Number(r.balance);
+      if (Number.isFinite(t) && Number.isFinite(v)) map.set(t, v);
+    }
+    const obsRows = db.query(
+      "SELECT ts, gold_balance FROM market_observations WHERE asset_id = ? AND gold_balance IS NOT NULL ORDER BY ts ASC"
+    ).all(asset.id) as any[];
+    for (const r of obsRows) {
+      const t = Date.parse(r.ts);
+      const v = Number(r.gold_balance);
+      if (Number.isFinite(t) && Number.isFinite(v)) map.set(t, v);
+    }
+    return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ t, v }));
+  }
   return rows
     .map((r) => ({ t: Date.parse(r.ts), v: Number(r.balance) || 0 }))
     .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v));
@@ -946,7 +964,12 @@ export function economyAnalytics() {
 }
 
 export function macroAnalytics() {
-  const snaps = db.query("SELECT id, collected_at, source, metrics_json FROM snapshots ORDER BY collected_at ASC").all() as any[];
+  const snaps = db.query(
+    `SELECT s.id, s.collected_at, s.source, s.metrics_json
+     FROM snapshots s
+     WHERE EXISTS (SELECT 1 FROM nations n WHERE n.snapshot_id = s.id)
+     ORDER BY s.collected_at ASC`
+  ).all() as any[];
   const snapshots = snaps.map((snap) => {
     const rows = db.query(
       "SELECT name, balance, residents, towns, town_blocks FROM nations WHERE snapshot_id = ? ORDER BY balance DESC"
